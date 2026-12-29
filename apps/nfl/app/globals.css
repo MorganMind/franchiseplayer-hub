@@ -1,0 +1,13 @@
+@import "tailwindcss";
+@import "@fp/config/tokens.css";
+
+@theme inline {
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-mono);
+}
+
+body {
+  background: var(--fp-bg);
+  color: var(--fp-txt);
+  font-family: var(--font-inter), Inter, system-ui, sans-serif;
+}

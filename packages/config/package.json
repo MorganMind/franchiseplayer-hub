@@ -1,0 +1,13 @@
+{
+  "name": "@fp/config",
+  "version": "0.0.1",
+  "private": true,
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./tailwind": "./tailwind.preset.ts",
+    "./tsconfig.base.json": "./tsconfig.base.json"
+  },
+  "devDependencies": {
+    "tailwindcss": "^4.3.5"
+  }
+}

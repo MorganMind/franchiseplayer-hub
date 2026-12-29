@@ -1,0 +1,16 @@
+:root {
+  --fp-bg: #080807;
+  --fp-panel: #0d0d0c;
+  --fp-panel-elevated: #121211;
+  --fp-gold: #c9a84c;
+  --fp-gold-bright: #e8cd78;
+  --fp-gold-pale: #f5e7b8;
+  --fp-gold-muted: #8a7a4a;
+  --fp-gold-bronze: #5c4e28;
+  --fp-txt: #ece9e2;
+  --fp-txt-muted: #9a968e;
+  --fp-border: #1f1f1c;
+  --fp-border-gold: rgba(201, 168, 76, 0.35);
+  --font-inter: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
