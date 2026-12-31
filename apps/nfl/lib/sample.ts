@@ -5,12 +5,13 @@ export const SAMPLE_PROSPECTS: ProspectSummary[] = [
     id: "1",
     slug: "marcus-ellison",
     fullName: "Marcus Ellison",
-    position: "WR",
-    positionGroup: "WR",
+    position: "EDGE",
+    positionGroup: "EDGE",
     school: "Georgia",
     classYear: "JR",
     draftYear: 2026,
-    fvProjected: 88.4,
+    fvProjected: 91,
+    consensusRank: 1,
   },
   {
     id: "2",
@@ -22,6 +23,7 @@ export const SAMPLE_PROSPECTS: ProspectSummary[] = [
     classYear: "SR",
     draftYear: 2026,
     fvProjected: 81.2,
+    consensusRank: 2,
   },
   {
     id: "3",
@@ -33,45 +35,47 @@ export const SAMPLE_PROSPECTS: ProspectSummary[] = [
     classYear: "JR",
     draftYear: 2026,
     fvProjected: 85.6,
+    consensusRank: 3,
   },
 ];
 
 export function samplePlayer(slug: string): PlayerDetail | null {
   const base = SAMPLE_PROSPECTS.find((p) => p.slug === slug);
   if (!base) return null;
+  if (slug === "marcus-ellison") {
+    return {
+      ...base,
+      heightIn: 76,
+      weightLb: 254,
+      fv: { projected: 91, realized: null },
+      measurables: {
+        forty: 4.49,
+        ten_split: 1.56,
+        vertical: 39.5,
+        three_cone: 6.98,
+        bench: 24,
+      },
+      scores: [],
+      production: [],
+      comps: [],
+      highlights: [],
+    };
+  }
   return {
     ...base,
-    heightIn: slug === "marcus-ellison" ? 74 : slug === "caleb-finch" ? 75 : 76,
-    weightLb: slug === "marcus-ellison" ? 198 : slug === "caleb-finch" ? 221 : 252,
+    heightIn: slug === "caleb-finch" ? 75 : 76,
+    weightLb: slug === "caleb-finch" ? 221 : 252,
     fv: { projected: base.fvProjected, realized: null },
     measurables:
-      slug === "marcus-ellison"
-        ? { forty: 4.38, vertical: 39.5, broad: 132, threeCone: 6.92, shuttle: 4.05 }
-        : slug === "caleb-finch"
-          ? { forty: 4.71, vertical: 32, broad: 118, threeCone: 7.05 }
-          : { forty: 4.58, vertical: 34, broad: 125, bench: 24 },
-    scores: [
-      { metricKey: "forty", score: 92, rawValue: 4.38, sizeAdjusted: 94 },
-      { metricKey: "vertical", score: 84, rawValue: 39.5, sizeAdjusted: 86 },
-      { metricKey: "prod_receiving_yards", score: 88, rawValue: 1182, sizeAdjusted: 88 },
-    ],
-    production: [
-      { season: 2025, statKey: "receiving_yards", statValue: 1182 },
-      { season: 2025, statKey: "dominator", statValue: 0.31 },
-    ],
+      slug === "caleb-finch"
+        ? { forty: 4.71, vertical: 32, broad: 118, three_cone: 7.05 }
+        : { forty: 4.58, vertical: 34, broad: 125, bench: 24 },
+    scores: [],
+    production: [],
     comps: SAMPLE_PROSPECTS.filter((p) => p.slug !== slug)
       .slice(0, 2)
       .map((p, i) => ({ slug: p.slug, fullName: p.fullName, similarityPct: 76 - i * 8 })),
-    scoutingReport:
-      "Ellison profiles as a true vertical stressor: FP Score sits in the top tier for WRs, with a rare Mass×Speed corner placement and strong dominator production. Comps cluster around recent SEC separators with similar size-adjusted explosion.",
-    highlights: [
-      {
-        title: "Georgia vs LSU — all targets",
-        url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-        source: "YouTube",
-        duration: "6:12",
-      },
-    ],
+    highlights: [],
   };
 }
 

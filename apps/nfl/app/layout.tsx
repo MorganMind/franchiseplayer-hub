@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
+import { NflSiteChrome } from "@/components/nfl-site-chrome";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -18,7 +19,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body className={`${inter.variable} ${jetbrains.variable} antialiased`}>
-        {children}
+        <NflSiteChrome>{children}</NflSiteChrome>
       </body>
     </html>
   );

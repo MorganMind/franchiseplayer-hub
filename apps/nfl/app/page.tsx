@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { FpShell } from "@fp/ui";
 import { getProspects } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
@@ -8,18 +7,7 @@ export default async function BigBoardPage() {
   const prospects = await getProspects();
 
   return (
-    <FpShell
-      nav={
-        <nav className="flex gap-4 text-sm text-[var(--fp-txt-muted)]">
-          <Link href="/mock-draft" className="hover:text-[var(--fp-gold-bright)]">
-            Mock draft
-          </Link>
-          <Link href="/compare" className="hover:text-[var(--fp-gold-bright)]">
-            Compare
-          </Link>
-        </nav>
-      }
-    >
+    <main className="mx-auto max-w-6xl px-7 py-8">
       <BoardHeader />
       <div className="overflow-x-auto rounded-xl border border-[var(--fp-border)]">
         <table className="w-full min-w-[640px] text-left text-sm">
@@ -57,7 +45,7 @@ export default async function BigBoardPage() {
           </tbody>
         </table>
       </div>
-    </FpShell>
+    </main>
   );
 }
 

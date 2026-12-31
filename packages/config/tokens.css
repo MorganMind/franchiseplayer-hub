@@ -1,16 +1,26 @@
 :root {
   --fp-bg: #080807;
+  --fp-page-bg: #050504;
   --fp-panel: #0d0d0c;
+  --fp-panel-2: #121210;
+  --fp-panel-3: #17150f;
   --fp-panel-elevated: #121211;
+  --fp-line: rgba(255, 255, 255, 0.08);
+  --fp-line-2: rgba(255, 255, 255, 0.13);
   --fp-gold: #c9a84c;
   --fp-gold-bright: #e8cd78;
+  --fp-gold-tint: #f0dda0;
   --fp-gold-pale: #f5e7b8;
   --fp-gold-muted: #8a7a4a;
-  --fp-gold-bronze: #5c4e28;
+  --fp-gold-bronze: #6b5a30;
+  --fp-bronze-rgb: 90, 76, 42;
   --fp-txt: #ece9e2;
+  --fp-txt-dim: #9a978f;
   --fp-txt-muted: #9a968e;
+  --fp-txt-faint: #66635c;
   --fp-border: #1f1f1c;
-  --fp-border-gold: rgba(201, 168, 76, 0.35);
+  --fp-border-gold: rgba(201, 168, 76, 0.3);
+  --fp-grad-gold: linear-gradient(180deg, #f5e7b8, #c9a84c);
   --font-inter: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }

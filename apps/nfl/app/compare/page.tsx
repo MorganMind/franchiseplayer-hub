@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FpShell, SizeRadarVs, FVGauge } from "@fp/ui";
+import { SizeRadarVs, FVGauge } from "@fp/ui";
 import { getPlayer, getProspects } from "@/lib/api";
 
 type Props = { searchParams: Promise<{ a?: string; b?: string }> };
@@ -13,7 +13,7 @@ export default async function ComparePage({ searchParams }: Props) {
   const playerB = slugB && slugB !== slugA ? await getPlayer(slugB) : null;
 
   return (
-    <FpShell homeHref="/">
+    <main className="mx-auto max-w-6xl px-7 py-8">
       <h1 className="text-2xl font-bold text-[var(--fp-gold-pale)]">Head-to-head</h1>
       <p className="mt-2 text-sm text-[var(--fp-txt-muted)]">
         Size-interaction radar compares raw vs size-adjusted athleticism — comparison only.
@@ -57,7 +57,7 @@ export default async function ComparePage({ searchParams }: Props) {
       ) : (
         <p className="mt-8 text-[var(--fp-txt-muted)]">Pick two players to compare.</p>
       )}
-    </FpShell>
+    </main>
   );
 }
 
@@ -71,7 +71,7 @@ function CompareCard({ player }: { player: NonNullable<Awaited<ReturnType<typeof
         {player.position} · {player.school}
       </p>
       <div className="mt-4 flex justify-center">
-        <FVGauge value={player.fv.projected ?? 0} size={140} />
+        <FVGauge value={player.fv.projected ?? 0} />
       </div>
     </div>
   );

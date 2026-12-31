@@ -8,6 +8,8 @@ export type ProspectSummary = {
   classYear?: string;
   draftYear?: number;
   fvProjected?: number | null;
+  consensusRank?: number | null;
+  boardSourceCount?: number | null;
 };
 
 export type PlayerDetail = {
@@ -19,6 +21,7 @@ export type PlayerDetail = {
   school?: string;
   classYear?: string;
   draftYear?: number;
+  status?: "historical" | "prospect" | "nfl_roster";
   heightIn?: number;
   weightLb?: number;
   headshotUrl?: string;
@@ -31,7 +34,14 @@ export type PlayerDetail = {
     sizeAdjusted: number;
   }[];
   production: { season: number; statKey: string; statValue: number }[];
-  comps: { slug: string; fullName: string; similarityPct: number }[];
+  comps: {
+    slug: string;
+    fullName: string;
+    similarityPct: number;
+    draftYear?: number | null;
+    fvProjected?: number | null;
+    fvRealized?: number | null;
+  }[];
   scoutingReport?: string | null;
   highlights: { title: string; url: string; source?: string; duration?: string }[];
 };

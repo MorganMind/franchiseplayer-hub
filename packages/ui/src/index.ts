@@ -1,8 +1,14 @@
-export { goldForScore } from "./gold";
+export { goldRampHex, goldBarGradient, goldForScore } from "./gold";
 export { FVGauge } from "./FVGauge";
 export { ScoreBarList, type ScoreBarRow } from "./ScoreBar";
-export { FrameGlyph, type FrameGlyphPlayer } from "./FrameGlyph";
+export { ScoreBarTable } from "./ScoreBarTable";
+export { FrameGlyph, type FrameGlyphProps } from "./FrameGlyph";
 export { ScatterQuadrant, type ScatterPoint } from "./ScatterQuadrant";
+export { MassSpeedScatter } from "./MassSpeedScatter";
+export { TestingTapeScatter } from "./TestingTapeScatter";
 export { SizeRadarVs, type RadarProfile } from "./SizeRadarVs";
 export { Monogram } from "./Monogram";
+export { PlayerSilhouette } from "./PlayerSilhouette";
+export { CompList, type CompItem } from "./CompRow";
 export { FpShell } from "./Shell";
+export { PlayerSection } from "./Section";

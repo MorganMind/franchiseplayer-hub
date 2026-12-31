@@ -1,73 +1,75 @@
-import { goldForScore } from "./gold";
-
 type Props = {
   value: number;
-  label?: string;
-  size?: number;
+  tag?: string;
+  percentileLine?: string;
 };
 
-export function FVGauge({ value, label = "FP Score", size = 160 }: Props) {
-  const v = Math.max(0, Math.min(100, value));
-  const r = size * 0.38;
-  const cx = size / 2;
-  const cy = size * 0.55;
-  const start = Math.PI * 0.85;
-  const end = Math.PI * 0.15;
-  const t = v / 100;
-  const angle = start + (end - start) * t;
-  const arc = (from: number, to: number) => {
-    const x1 = cx + r * Math.cos(from);
-    const y1 = cy + r * Math.sin(from);
-    const x2 = cx + r * Math.cos(to);
-    const y2 = cy + r * Math.sin(to);
-    const large = to - from > Math.PI ? 1 : 0;
-    return `M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2}`;
-  };
-  const needleX = cx + r * 0.92 * Math.cos(angle);
-  const needleY = cy + r * 0.92 * Math.sin(angle);
-  const fill = goldForScore(v);
+/** 132×132 arc gauge from fp_player_page_v2.html */
+export function FVGauge({ value, tag = "Projected FV", percentileLine }: Props) {
+  const val = Math.max(0, Math.min(100, value));
+  const cx = 66;
+  const cy = 66;
+  const r = 54;
+  const startDeg = 135;
+  const endDeg = 135 + (270 * val) / 100;
+
+  function arcPath(a0: number, a1: number) {
+    const p0 = [cx + r * Math.cos((a0 * Math.PI) / 180), cy + r * Math.sin((a0 * Math.PI) / 180)];
+    const p1 = [cx + r * Math.cos((a1 * Math.PI) / 180), cy + r * Math.sin((a1 * Math.PI) / 180)];
+    const lg = a1 - a0 > 180 ? 1 : 0;
+    return `M ${p0[0]} ${p0[1]} A ${r} ${r} 0 ${lg} 1 ${p1[0]} ${p1[1]}`;
+  }
+
+  const display = Number.isInteger(val) ? String(val) : val.toFixed(1);
 
   return (
-    <div className="inline-flex flex-col items-center gap-1">
-      <svg width={size} height={size * 0.72} viewBox={`0 0 ${size} ${size * 0.72}`}>
-        <path
-          d={arc(start, end)}
-          fill="none"
-          stroke="var(--fp-border)"
-          strokeWidth={size * 0.06}
-          strokeLinecap="round"
-        />
-        <path
-          d={arc(start, angle)}
-          fill="none"
-          stroke={fill}
-          strokeWidth={size * 0.06}
-          strokeLinecap="round"
-        />
-        <line
-          x1={cx}
-          y1={cy}
-          x2={needleX}
-          y2={needleY}
-          stroke="var(--fp-gold-bright)"
-          strokeWidth={2}
-        />
-        <circle cx={cx} cy={cy} r={4} fill="var(--fp-gold)" />
-        <text
-          x={cx}
-          y={cy + r * 0.35}
-          textAnchor="middle"
-          fill="var(--fp-txt)"
-          fontFamily="var(--font-mono)"
-          fontSize={size * 0.22}
-          fontWeight={700}
-        >
-          {v.toFixed(1)}
-        </text>
-      </svg>
-      <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--fp-gold-muted)]">
-        {label}
+    <div className="text-center max-[720px]:border-l-0 max-[720px]:pl-0 border-l border-[var(--fp-line)] pl-[26px]">
+      <div className="relative mx-auto h-[132px] w-[132px]">
+        <svg viewBox="0 0 132 132" className="h-full w-full">
+          <defs>
+            <linearGradient id="fp-gauge-grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#c9a84c" />
+              <stop offset="1" stopColor="#f5e7b8" />
+            </linearGradient>
+          </defs>
+          <path
+            d={arcPath(135, 405)}
+            fill="none"
+            stroke="#1b1810"
+            strokeWidth={8}
+            strokeLinecap="round"
+          />
+          <path
+            d={arcPath(startDeg, endDeg)}
+            fill="none"
+            stroke="url(#fp-gauge-grad)"
+            strokeWidth={8}
+            strokeLinecap="round"
+          />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span
+            className="font-mono text-[40px] font-extrabold leading-none"
+            style={{
+              background: "var(--fp-grad-gold)",
+              WebkitBackgroundClip: "text",
+              backgroundClip: "text",
+              color: "transparent",
+            }}
+          >
+            {display}
+          </span>
+          <span className="mt-[3px] font-mono text-[7.5px] font-extrabold uppercase tracking-[0.12em] text-[var(--fp-gold-muted)]">
+            FV
+          </span>
+        </div>
+      </div>
+      <span className="mt-2.5 inline-block rounded-[5px] bg-[var(--fp-grad-gold)] px-[9px] py-[3px] font-mono text-[8px] font-bold uppercase tracking-[0.08em] text-[#100d06]">
+        {tag}
       </span>
+      {percentileLine ? (
+        <p className="mt-2 font-mono text-[11px] text-[var(--fp-txt-dim)]">{percentileLine}</p>
+      ) : null}
     </div>
   );
 }
