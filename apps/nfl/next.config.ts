@@ -46,10 +46,14 @@ function apiImagePatterns(): RemotePattern[] {
   }
 }
 
+const firebaseStaticExport = process.env.FP_NFL_FIREBASE_EXPORT === "1";
+
 const nextConfig: NextConfig = {
   basePath,
+  output: firebaseStaticExport ? "export" : undefined,
   transpilePackages: ["@fp/ui", "@fp/config"],
   images: {
+    unoptimized: firebaseStaticExport,
     remotePatterns: apiImagePatterns(),
   },
 };

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import type { HistoricalPlayerSummary } from "@/lib/historical";
@@ -10,7 +10,9 @@ const API_BASE =
   "http://localhost:8000/api/v1";
 
 export function HistoricalSearchClient() {
+  const router = useRouter();
   const [input, setInput] = useState("");
+  const [openingId, setOpeningId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +50,25 @@ export function HistoricalSearchClient() {
     void runSearch(query);
   }, [query, runSearch]);
 
+  const openPlayer = useCallback(
+    async (id: string) => {
+      setOpeningId(id);
+      try {
+        const res = await fetch(`${API_BASE}/nfl/players/id/${encodeURIComponent(id)}`);
+        if (!res.ok) throw new Error("not found");
+        const body = (await res.json()) as { data?: { slug?: string } };
+        const slug = body.data?.slug;
+        if (!slug) throw new Error("no slug");
+        router.push(`/players/${slug}`);
+      } catch {
+        setError("Could not open that player profile.");
+      } finally {
+        setOpeningId(null);
+      }
+    },
+    [router],
+  );
+
   return (
     <div className="mx-auto max-w-xl">
       <label className="block">
@@ -77,9 +98,11 @@ export function HistoricalSearchClient() {
       <ul className="mt-6 divide-y divide-[var(--fp-border)] rounded-xl border border-[var(--fp-border)]">
         {results.map((p) => (
           <li key={p.id}>
-            <Link
-              href={`/historical/${p.id}`}
-              className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--fp-panel)]"
+            <button
+              type="button"
+              onClick={() => void openPlayer(p.id)}
+              disabled={openingId === p.id}
+              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[var(--fp-panel)] disabled:opacity-60"
             >
               <span>
                 <span className="block font-semibold text-[var(--fp-txt)]">{p.fullName}</span>
@@ -88,7 +111,7 @@ export function HistoricalSearchClient() {
                 </span>
               </span>
               <span className="text-[var(--fp-txt-faint)]">→</span>
-            </Link>
+            </button>
           </li>
         ))}
       </ul>

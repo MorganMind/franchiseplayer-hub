@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { getPlayersDirectoryFeatured } from "@/lib/api";
 import { PlayersHubClient } from "./players-hub-client";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
 
 export const metadata: Metadata = {
   title: "Players — FP NFL",

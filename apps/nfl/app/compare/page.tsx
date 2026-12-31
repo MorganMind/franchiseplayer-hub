@@ -6,7 +6,7 @@ import { ComparePicker } from "./compare-picker";
 
 type Props = { searchParams: Promise<{ a?: string; b?: string }> };
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
 
 export default async function ComparePage({ searchParams }: Props) {
   const { a, b } = await searchParams;

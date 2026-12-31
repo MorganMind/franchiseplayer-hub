@@ -464,7 +464,7 @@ export function generateCpuMoveUpOffers(
 ): TradeOffer[] {
   if (!shouldConsiderTradeOffer(ctx)) return [];
 
-  let userNextIdx =
+  const userNextIdx =
     ctx.targetUserPickIndex ??
     ctx.order.findIndex(
       (s, i) =>

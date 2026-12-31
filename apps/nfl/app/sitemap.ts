@@ -3,6 +3,8 @@ import { getProspects } from "@/lib/api";
 
 const site = process.env.NEXT_PUBLIC_SITE_URL ?? "https://franchiseplayer.app";
 
+export const dynamic = "force-static";
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const prospects = await getProspects();
   const base = `${site}/nfl`;
