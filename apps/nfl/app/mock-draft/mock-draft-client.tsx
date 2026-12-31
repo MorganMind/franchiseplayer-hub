@@ -9,6 +9,7 @@ import {
   draftOrderForRounds,
   DRAFT_SPEED_MS,
   MAX_ROUNDS,
+  pickDisplayIndex,
   pickNumbersAt,
   teamOnClock,
   type DraftPickSlot,
@@ -19,10 +20,49 @@ import {
 } from "@/lib/mock-draft-engine";
 import type { TeamDraftBoardEntry } from "@/lib/api";
 import { createTeamVarianceProfiles } from "@/lib/mock-draft-variance";
+import type {
+  CpuTradeFrequency,
+  TradeAsset,
+  TradeOffer,
+  TradePickAsset,
+} from "@/lib/draft-trade-types";
+import {
+  acceptOffer,
+  applyTradeToDraftOrder,
+  declineOffer,
+  evaluateUserCounter,
+  expireOffer,
+  expireOfferChaseUnavailable,
+  isOfferActionableAtPick,
+  generateCpuMoveUpOffers,
+  generateShopPickOffers,
+  generateUserTradeDownOffer,
+  maxOffersPerTarget,
+  moverPickIndexForOffer,
+  tradeOfferChaseStillValid,
+  type OfferTriggerContext,
+} from "@/lib/draft-trade-engine";
 import { MockDraftLobby } from "./mock-draft-lobby";
 import { MockDraftRoom } from "./mock-draft-room";
 
 type Team = MockTeam;
+
+function prependUserLine(offer: TradeOffer, body: string): TradeOffer {
+  return {
+    ...offer,
+    thread: [
+      {
+        id: `user_${offer.id}_${offer.thread.length}`,
+        author: "you",
+        kind: "line",
+        body,
+        tone: "firm",
+        created_at: new Date().toISOString(),
+      },
+      ...offer.thread,
+    ],
+  };
+}
 
 type Props = {
   prospects: ProspectSummary[];
@@ -89,17 +129,26 @@ export function MockDraftClient({
   const [paused, setPaused] = useState(false);
   const [picks, setPicks] = useState<MockPick[]>([]);
   const [simSeed, setSimSeed] = useState<number | null>(null);
+  const [tradeFrequency, setTradeFrequency] =
+    useState<CpuTradeFrequency>("real");
+  const [activeOrder, setActiveOrder] = useState<DraftPickSlot[]>([]);
+  const [tradeOffers, setTradeOffers] = useState<TradeOffer[]>([]);
+  const tradeRngRef = useRef<() => number>(() => Math.random());
+  /** CPU team abbr → prospect slug promised in an active trade offer. */
+  const cpuPickLocksRef = useRef<Map<string, string>>(new Map());
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pickSlots = useMemo(() => toPickSlots(draftOrder), [draftOrder]);
-  const activeOrder = useMemo(
+  const baseOrder = useMemo(
     () => draftOrderForRounds(pickSlots, rounds),
     [pickSlots, rounds],
   );
   const teamCount = teams.length || 32;
+  const draftOrderActive =
+    activeOrder.length > 0 ? activeOrder : baseOrder;
   const pickCap =
-    activeOrder.length > 0 ? activeOrder.length : rounds * teamCount;
-  const orderReady = teams.length >= 2 && activeOrder.length > 0;
+    draftOrderActive.length > 0 ? draftOrderActive.length : rounds * teamCount;
+  const orderReady = teams.length >= 2 && baseOrder.length > 0;
 
   const available = useMemo(() => {
     const taken = new Set(picks.map((p) => p.slug));
@@ -121,20 +170,30 @@ export function MockDraftClient({
     [available],
   );
 
-  const onClock = teamOnClock(picks.length, teams, activeOrder);
+  const availableSlugs = useMemo(
+    () => new Set(available.map((p) => p.slug)),
+    [available],
+  );
+
   const done =
     started && (picks.length >= pickCap || (picks.length > 0 && available.length === 0));
+  const onClock = teamOnClock(
+    pickDisplayIndex(picks.length, pickCap, done),
+    teams,
+    draftOrderActive,
+  );
   const isUserPick = onClock != null && userTeamIds.has(onClock.id);
 
   const makePick = useCallback(
     (slug: string) => {
       setPicks((prev) => {
         if (prev.length >= pickCap) return prev;
-        const clock = teamOnClock(prev.length, teams, activeOrder);
+        const clock = teamOnClock(prev.length, teams, draftOrderActive);
         if (!clock || !slug) return prev;
         const p = prospects.find((x) => x.slug === slug);
         if (!p) return prev;
-        const nums = pickNumbersAt(prev.length, activeOrder, teamCount);
+        const nums = pickNumbersAt(prev.length, draftOrderActive, teamCount);
+        cpuPickLocksRef.current.delete(clock.abbr.toUpperCase());
         return [
           ...prev,
           {
@@ -149,16 +208,12 @@ export function MockDraftClient({
         ];
       });
     },
-    [activeOrder, pickCap, prospects, teamCount, teams],
+    [draftOrderActive, pickCap, prospects, teamCount, teams],
   );
 
-  const runAiOnce = useCallback(() => {
-    if (!onClock || done || available.length === 0) return;
-    if (userTeamIds.has(onClock.id)) return;
-    const pickCtx = pickNumbersAt(picks.length, activeOrder, teamCount);
-    const choice = bestAiPick(
-      onClock,
-      available.map((p) => ({
+  const toMockPool = useCallback(
+    (list: ProspectSummary[]) =>
+      list.map((p) => ({
         slug: p.slug,
         fullName: p.fullName,
         position: p.position,
@@ -166,37 +221,59 @@ export function MockDraftClient({
         consensusRank: p.consensusRank,
         fvProjected: p.fvProjected,
       })),
-      {
-        round: pickCtx.round,
-        overall: pickCtx.overall,
-        pickIndex: picks.length,
-        teamAbbr: onClock.abbr,
-      },
-      {
-        draftedByGroup: draftedByGroupForTeam(onClock.id, picks, prospectBySlug),
-        availablePool: available.map((p) => ({
-          slug: p.slug,
-          fullName: p.fullName,
-          position: p.position,
-          positionGroup: p.positionGroup,
-          consensusRank: p.consensusRank,
-          fvProjected: p.fvProjected,
-        })),
-        draftOrder: activeOrder,
-        teamVariance: onClock ? teamVarianceById.get(onClock.id) : undefined,
-      },
-    );
+    [],
+  );
+
+  const aiPickForClock = useCallback(
+    (
+      clock: MockTeam,
+      pool: ReturnType<typeof toMockPool>,
+      pickIndex: number,
+      draftPicks: MockPick[],
+    ) => {
+      const pickCtx = pickNumbersAt(pickIndex, draftOrderActive, teamCount);
+      const forcedPickSlug = cpuPickLocksRef.current.get(
+        clock.abbr.toUpperCase(),
+      );
+      return bestAiPick(
+        clock,
+        pool,
+        {
+          round: pickCtx.round,
+          overall: pickCtx.overall,
+          pickIndex,
+          teamAbbr: clock.abbr,
+        },
+        {
+          draftedByGroup: draftedByGroupForTeam(
+            clock.id,
+            draftPicks,
+            prospectBySlug,
+          ),
+          availablePool: pool,
+          draftOrder: draftOrderActive,
+          teamVariance: teamVarianceById.get(clock.id),
+          forcedPickSlug,
+        },
+      );
+    },
+    [draftOrderActive, prospectBySlug, teamCount, teamVarianceById, toMockPool],
+  );
+
+  const runAiOnce = useCallback(() => {
+    if (!onClock || done || available.length === 0) return;
+    if (userTeamIds.has(onClock.id)) return;
+    const pool = toMockPool(available);
+    const choice = aiPickForClock(onClock, pool, picks.length, picks);
     if (choice) makePick(choice.slug);
   }, [
-    activeOrder,
+    aiPickForClock,
     available,
     done,
     makePick,
     onClock,
     picks,
-    prospectBySlug,
-    teamCount,
-    teamVarianceById,
+    toMockPool,
     userTeamIds,
   ]);
 
@@ -206,41 +283,14 @@ export function MockDraftClient({
       const taken = new Set(next.map((x) => x.slug));
       let pool = prospects.filter((p) => !taken.has(p.slug));
       while (next.length < pickCap) {
-        const clock = teamOnClock(next.length, teams, activeOrder);
+        const clock = teamOnClock(next.length, teams, draftOrderActive);
         if (!clock) break;
         if (userTeamIds.has(clock.id)) break;
-        const nums = pickNumbersAt(next.length, activeOrder, teamCount);
-        const choice = bestAiPick(
-          clock,
-          pool.map((p) => ({
-            slug: p.slug,
-            fullName: p.fullName,
-            position: p.position,
-            positionGroup: p.positionGroup,
-            consensusRank: p.consensusRank,
-            fvProjected: p.fvProjected,
-          })),
-          {
-            round: nums.round,
-            overall: nums.overall,
-            pickIndex: next.length,
-            teamAbbr: clock.abbr,
-          },
-          {
-            draftedByGroup: draftedByGroupForTeam(clock.id, next, prospectBySlug),
-            availablePool: pool.map((p) => ({
-              slug: p.slug,
-              fullName: p.fullName,
-              position: p.position,
-              positionGroup: p.positionGroup,
-              consensusRank: p.consensusRank,
-              fvProjected: p.fvProjected,
-            })),
-            draftOrder: activeOrder,
-            teamVariance: teamVarianceById.get(clock.id),
-          },
-        );
+        const nums = pickNumbersAt(next.length, draftOrderActive, teamCount);
+        const mockPool = toMockPool(pool);
+        const choice = aiPickForClock(clock, mockPool, next.length, next);
         if (!choice) break;
+        cpuPickLocksRef.current.delete(clock.abbr.toUpperCase());
         next.push({
           round: nums.round,
           pick: nums.pick,
@@ -256,15 +306,375 @@ export function MockDraftClient({
       return next.length === prev.length ? prev : next;
     });
   }, [
-    activeOrder,
+    aiPickForClock,
+    draftOrderActive,
     pickCap,
-    prospectBySlug,
     prospects,
     teamCount,
-    teamVarianceById,
     teams,
+    toMockPool,
     userTeamIds,
   ]);
+
+  const userTeamForTrades = useMemo(() => {
+    for (const t of teams) {
+      if (userTeamIds.has(t.id)) return t;
+    }
+    return null;
+  }, [teams, userTeamIds]);
+
+  const mockAvailablePool = useMemo(
+    () =>
+      available.map((p) => ({
+        slug: p.slug,
+        fullName: p.fullName,
+        position: p.position,
+        positionGroup: p.positionGroup,
+        consensusRank: p.consensusRank,
+        fvProjected: p.fvProjected,
+      })),
+    [available],
+  );
+
+  useEffect(() => {
+    if (!started || tradeFrequency === "off" || !userTeamForTrades) return;
+
+    const userAbbr = userTeamForTrades.abbr;
+    const pickIndex = picks.length;
+    const userNextIdx = draftOrderActive.findIndex(
+      (s, i) => i >= pickIndex && s.teamAbbr.toUpperCase() === userAbbr.toUpperCase(),
+    );
+    if (userNextIdx < 0) return;
+
+    const cap = maxOffersPerTarget(tradeFrequency);
+
+    setTradeOffers((prev) => {
+      const activeForPick = prev.filter(
+        (o) =>
+          o.target_pick_index === userNextIdx &&
+          (o.state === "offered" || o.state === "countered"),
+      );
+      if (activeForPick.length >= cap) return prev;
+
+      const exclude = new Set(
+        activeForPick.map((o) => o.from_team.toUpperCase()),
+      );
+
+      const newOnes = generateCpuMoveUpOffers(
+        {
+          draftId: "mock",
+          frequency: tradeFrequency,
+          pickIndex,
+          order: draftOrderActive,
+          teams,
+          userTeamAbbr: userAbbr,
+          available: mockAvailablePool,
+          rng: tradeRngRef.current,
+          lastCall: pickIndex === userNextIdx,
+          teamVarianceForTeam: (teamId) => teamVarianceById.get(teamId),
+        },
+        {
+          excludeFromTeams: exclude,
+          maxNewOffers: cap - activeForPick.length,
+        },
+      );
+      if (newOnes.length === 0) return prev;
+
+      const ids = new Set(prev.map((o) => o.id));
+      const merged = [...prev];
+      for (const offer of newOnes) {
+        if (ids.has(offer.id)) continue;
+        if (
+          !tradeOfferChaseStillValid(offer, mockAvailablePool, draftOrderActive)
+        ) {
+          continue;
+        }
+        merged.push(offer);
+        const slug = offer.engine.chasing_player_id;
+        if (slug) {
+          cpuPickLocksRef.current.set(offer.from_team.toUpperCase(), slug);
+        }
+      }
+      return merged.length === prev.length ? prev : merged;
+    });
+  }, [
+    draftOrderActive,
+    mockAvailablePool,
+    picks.length,
+    started,
+    teamVarianceById,
+    teams,
+    tradeFrequency,
+    userTeamForTrades,
+  ]);
+
+  useEffect(() => {
+    setTradeOffers((prev) => {
+      if (prev.length === 0) return prev;
+      let changed = false;
+      const next = prev.map((o) => {
+        if (o.state !== "offered" && o.state !== "countered") {
+          return o;
+        }
+        if (!tradeOfferChaseStillValid(o, mockAvailablePool, draftOrderActive)) {
+          changed = true;
+          cpuPickLocksRef.current.delete(o.from_team.toUpperCase());
+          return expireOfferChaseUnavailable(o);
+        }
+        if (picks.length > o.target_pick_index) {
+          changed = true;
+          return expireOffer(o);
+        }
+        return o;
+      });
+      const pruned = next.filter(
+        (o) =>
+          o.state === "offered" ||
+          o.state === "countered" ||
+          o.state === "accepted" ||
+          picks.length <= o.target_pick_index + 2,
+      );
+      if (pruned.length !== next.length) changed = true;
+      return changed ? pruned : prev;
+    });
+  }, [draftOrderActive, mockAvailablePool, picks.length]);
+
+  const handleAcceptTrade = useCallback(
+    (offerId: string) => {
+      setTradeOffers((prev) => {
+        const offer = prev.find((o) => o.id === offerId);
+        if (!offer) return prev;
+        if (!isOfferActionableAtPick(offer, picks.length)) return prev;
+        const accepted = acceptOffer(offer);
+        setActiveOrder((orderPrev) => {
+          const base = orderPrev.length > 0 ? orderPrev : baseOrder;
+          return applyTradeToDraftOrder(base, accepted);
+        });
+        return prev.map((o) => {
+          if (o.id === offerId) return accepted;
+          if (o.state === "offered" || o.state === "countered") {
+            cpuPickLocksRef.current.delete(o.from_team.toUpperCase());
+            return expireOffer(o);
+          }
+          return o;
+        });
+      });
+    },
+    [baseOrder, picks.length],
+  );
+
+  const handleDeclineTrade = useCallback((offerId: string) => {
+    setTradeOffers((prev) =>
+      prev.map((o) => {
+        if (o.id !== offerId) return o;
+        if (!isOfferActionableAtPick(o, picks.length)) return o;
+        cpuPickLocksRef.current.delete(o.from_team.toUpperCase());
+        return declineOffer(o);
+      }),
+    );
+  }, [picks.length]);
+
+  const applyAcceptedTrade = useCallback(
+    (accepted: TradeOffer) => {
+      setActiveOrder((orderPrev) => {
+        const base = orderPrev.length > 0 ? orderPrev : baseOrder;
+        return applyTradeToDraftOrder(base, accepted);
+      });
+    },
+    [baseOrder],
+  );
+
+  const handleCounterTrade = useCallback(
+    (offerId: string, extraPicks: TradePickAsset[]) => {
+      setTradeOffers((prev) => {
+        const offer = prev.find((o) => o.id === offerId);
+        if (!offer || !isOfferActionableAtPick(offer, picks.length)) return prev;
+
+        const fromTeam = teams.find(
+          (t) => t.abbr.toUpperCase() === offer.from_team.toUpperCase(),
+        );
+        const slot = draftOrderActive[offer.target_pick_index];
+        if (!fromTeam || !slot) return prev;
+
+        const chaseSlug = offer.engine.chasing_player_id;
+        const chase =
+          chaseSlug != null
+            ? mockAvailablePool.find((p) => p.slug === chaseSlug) ?? null
+            : null;
+
+        const userGives: TradeAsset[] = [...offer.get];
+        const userGets: TradeAsset[] = [...offer.give, ...extraPicks];
+
+        const resolution = evaluateUserCounter(offer, userGives, userGets, {
+          team: fromTeam,
+          chase,
+          round: slot.round,
+          order: draftOrderActive,
+          fromPickIndex: moverPickIndexForOffer(offer, draftOrderActive),
+          lastCall: picks.length === offer.target_pick_index,
+          consensusRankForPlayer: (slug) =>
+            prospects.find((p) => p.slug === slug)?.consensusRank,
+        });
+
+        if (resolution.outcome === "accept") {
+          applyAcceptedTrade(resolution.offer);
+        }
+
+        return prev.map((o) => {
+          if (o.id === offerId) {
+            if (resolution.outcome === "accept") {
+              cpuPickLocksRef.current.delete(o.from_team.toUpperCase());
+            }
+            return resolution.offer;
+          }
+          if (
+            resolution.outcome === "accept" &&
+            (o.state === "offered" || o.state === "countered")
+          ) {
+            cpuPickLocksRef.current.delete(o.from_team.toUpperCase());
+            return expireOffer(o);
+          }
+          return o;
+        });
+      });
+    },
+    [
+      applyAcceptedTrade,
+      draftOrderActive,
+      mockAvailablePool,
+      picks.length,
+      prospects,
+      teams,
+    ],
+  );
+
+  const tradeOfferContext = useCallback((): OfferTriggerContext | null => {
+    if (!userTeamForTrades || tradeFrequency === "off") return null;
+    const draftClassYear = draftOrder[0]?.draftYear ?? undefined;
+    return {
+      draftId: "mock",
+      draftClassYear,
+      frequency: tradeFrequency,
+      pickIndex: picks.length,
+      order: draftOrderActive,
+      teams,
+      userTeamAbbr: userTeamForTrades.abbr,
+      available: mockAvailablePool,
+      rng: tradeRngRef.current,
+      lastCall: false,
+      teamVarianceForTeam: (teamId) => teamVarianceById.get(teamId),
+    };
+  }, [
+    draftOrder,
+    draftOrderActive,
+    mockAvailablePool,
+    picks.length,
+    teamVarianceById,
+    teams,
+    tradeFrequency,
+    userTeamForTrades,
+  ]);
+
+  const handleRequestShopPick = useCallback(
+    (userPickIdx: number) => {
+      const ctx = tradeOfferContext();
+      if (!ctx) return;
+      const cap = maxOffersPerTarget(tradeFrequency);
+      setTradeOffers((prev) => {
+        const active = prev.filter(
+          (o) =>
+            o.target_pick_index === userPickIdx &&
+            (o.state === "offered" || o.state === "countered"),
+        );
+        const exclude = new Set(active.map((o) => o.from_team.toUpperCase()));
+        const newOnes = generateShopPickOffers(ctx, userPickIdx, {
+          excludeFromTeams: exclude,
+          maxNewOffers: Math.max(1, cap - active.length),
+        });
+        if (newOnes.length === 0) return prev;
+        const ids = new Set(prev.map((o) => o.id));
+        const merged = [...prev];
+        for (const offer of newOnes) {
+          if (ids.has(offer.id)) continue;
+          if (
+            !tradeOfferChaseStillValid(offer, mockAvailablePool, draftOrderActive)
+          ) {
+            continue;
+          }
+          const overall =
+            draftOrderActive[userPickIdx]?.overall ?? userPickIdx + 1;
+          const tagged = prependUserLine(
+            offer,
+            `I'm listening on pick #${overall} — send your best.`,
+          );
+          merged.push(tagged);
+          const slug = offer.engine.chasing_player_id;
+          if (slug) {
+            cpuPickLocksRef.current.set(offer.from_team.toUpperCase(), slug);
+          }
+        }
+        return merged.length === prev.length ? prev : merged;
+      });
+    },
+    [draftOrderActive, mockAvailablePool, tradeFrequency, tradeOfferContext],
+  );
+
+  const handleRequestTradeForPick = useCallback(
+    (laterPickIdx: number) => {
+      const ctx = tradeOfferContext();
+      if (!ctx || !userTeamForTrades) return;
+
+      let userPickIdx: number | null = null;
+      for (let i = picks.length; i < laterPickIdx; i++) {
+        const slot = draftOrderActive[i];
+        if (!slot) continue;
+        if (
+          slot.teamAbbr.toUpperCase() === userTeamForTrades.abbr.toUpperCase()
+        ) {
+          userPickIdx = i;
+          break;
+        }
+      }
+      if (userPickIdx == null) return;
+
+      const fromAbbr = draftOrderActive[laterPickIdx]?.teamAbbr.toUpperCase();
+      setTradeOffers((prev) => {
+        if (
+          prev.some(
+            (o) =>
+              (o.state === "offered" || o.state === "countered") &&
+              o.from_team.toUpperCase() === fromAbbr &&
+              o.target_pick_index === userPickIdx,
+          )
+        ) {
+          return prev;
+        }
+        const offer = generateUserTradeDownOffer(ctx, userPickIdx, laterPickIdx);
+        if (
+          !offer ||
+          !tradeOfferChaseStillValid(offer, mockAvailablePool, draftOrderActive)
+        ) {
+          return prev;
+        }
+        const slug = offer.engine.chasing_player_id;
+        if (slug) {
+          cpuPickLocksRef.current.set(offer.from_team.toUpperCase(), slug);
+        }
+        const tagged = prependUserLine(
+          offer,
+          `Open to moving back — I'd trade #${draftOrderActive[userPickIdx]?.overall ?? userPickIdx + 1} if ${offer.from_team} wants up.`,
+        );
+        return [...prev, tagged];
+      });
+    },
+    [
+      draftOrderActive,
+      mockAvailablePool,
+      picks.length,
+      tradeOfferContext,
+      userTeamForTrades,
+    ],
+  );
 
   useEffect(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -311,11 +721,21 @@ export function MockDraftClient({
       }, 0) /
     Math.max(1, picks.filter((p) => userTeamIds.has(p.teamId)).length);
 
-  function startDraft() {
+  function startDraft(opts: { tradesMode: CpuTradeFrequency }) {
     if (selectedTeamId) {
       setUserTeamIds(new Set([selectedTeamId]));
     }
-    setSimSeed((Math.random() * 0xffffffff) >>> 0);
+    const seed = (Math.random() * 0xffffffff) >>> 0;
+    setSimSeed(seed);
+    let s = seed;
+    tradeRngRef.current = () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 0x100000000;
+    };
+    setTradeFrequency(opts.tradesMode);
+    setActiveOrder(draftOrderForRounds(pickSlots, rounds));
+    setTradeOffers([]);
+    cpuPickLocksRef.current = new Map();
     setPicks([]);
     setStarted(true);
     setPaused(false);
@@ -326,6 +746,10 @@ export function MockDraftClient({
     setUserTeamIds(new Set());
     setSpeed("instant");
     setSimSeed((Math.random() * 0xffffffff) >>> 0);
+    setTradeFrequency("off");
+    setActiveOrder(draftOrderForRounds(pickSlots, rounds));
+    setTradeOffers([]);
+    cpuPickLocksRef.current = new Map();
     setPicks([]);
     setStarted(true);
     setPaused(false);
@@ -343,6 +767,9 @@ export function MockDraftClient({
     if (timerRef.current) clearTimeout(timerRef.current);
     setStarted(false);
     setSimSeed(null);
+    setActiveOrder([]);
+    setTradeOffers([]);
+    cpuPickLocksRef.current = new Map();
     setPicks([]);
     setPaused(false);
   }
@@ -369,7 +796,7 @@ export function MockDraftClient({
         onRounds={setRounds}
         speed={speed}
         onSpeed={setSpeed}
-        onStart={startDraft}
+        onStart={(opts) => startDraft(opts)}
         onQuickSim={quickSimAllCpu}
       />
     );
@@ -380,7 +807,15 @@ export function MockDraftClient({
       teams={teams}
       prospects={prospects}
       picks={picks}
-      activeOrder={activeOrder}
+      activeOrder={draftOrderActive}
+      tradeOffers={tradeOffers}
+      tradeUserTeam={userTeamForTrades}
+      onAcceptTrade={handleAcceptTrade}
+      onDeclineTrade={handleDeclineTrade}
+      onCounterTrade={handleCounterTrade}
+      onRequestShopPick={handleRequestShopPick}
+      onRequestTradeForPick={handleRequestTradeForPick}
+      tradesEnabled={tradeFrequency !== "off"}
       pickCap={pickCap}
       teamCount={teamCount}
       userTeamIds={userTeamIds}
@@ -388,6 +823,7 @@ export function MockDraftClient({
       isUserPick={isUserPick}
       onClock={onClock}
       available={availableSorted}
+      availableSlugs={availableSlugs}
       hasUserTeams={hasUserTeams}
       speed={speed}
       paused={paused}

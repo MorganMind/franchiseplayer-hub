@@ -6,9 +6,9 @@ export type DraftSpeed = "manual" | "slow" | "normal" | "fast" | "instant";
 
 export const DRAFT_SPEED_MS: Record<DraftSpeed, number | null> = {
   manual: null,
-  slow: 1400,
-  normal: 700,
-  fast: 250,
+  slow: 10_000,
+  normal: 3_000,
+  fast: 1_000,
   instant: 0,
 };
 
@@ -153,6 +153,17 @@ export function teamOnClock(
   return order[pickIndex % n];
 }
 
+/** Draft-order index for UI: on-clock slot while live, last slot when complete. */
+export function pickDisplayIndex(
+  picksMade: number,
+  pickCap: number,
+  complete: boolean,
+): number {
+  if (pickCap <= 0) return 0;
+  if (complete) return Math.max(0, Math.min(picksMade, pickCap) - 1);
+  return Math.min(picksMade, pickCap - 1);
+}
+
 export function pickNumbersAt(
   pickIndex: number,
   draftOrder: DraftPickSlot[],
@@ -239,6 +250,10 @@ export type AiPickOptions = {
   draftOrder?: DraftPickSlot[];
   /** Per-team sim variance (jitter + philosophy). */
   teamVariance?: TeamDraftVariance;
+  /** Trade / pre-commit: draft this player if still available. */
+  forcedPickSlug?: string;
+  /** Stable board scoring (no pick jitter) — used when naming a trade target. */
+  deterministicScoring?: boolean;
 };
 
 export type TeamInternalBoardEntry = {
@@ -525,6 +540,10 @@ export function bestAiPick(
   options?: AiPickOptions,
 ): MockProspect | undefined {
   if (available.length === 0) return undefined;
+  if (options?.forcedPickSlug) {
+    const forced = available.find((p) => p.slug === options.forcedPickSlug);
+    if (forced) return forced;
+  }
   const draftedByGroup = options?.draftedByGroup ?? {};
   const availablePool = options?.availablePool ?? available;
   const candidates = shortlistForPick(available, ctx.overall);
@@ -540,7 +559,7 @@ export function bestAiPick(
   env.topBpaTalent = bpa.topTalent;
   env.topBpaConsensusRank = bpa.topConsensusRank;
   const scoreMode: PickScoreMode = {
-    applyPickJitter: true,
+    applyPickJitter: !options?.deterministicScoring,
     teamVariance: options?.teamVariance,
   };
   const ranked = candidates.map((p) => ({

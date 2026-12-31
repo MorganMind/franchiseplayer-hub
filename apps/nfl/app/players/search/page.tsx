@@ -1,19 +1,22 @@
 import type { Metadata } from "next";
 
-import { PlayerSearchClient } from "./player-search-client";
+import { getPlayersDirectoryFeatured } from "@/lib/api";
+import { PlayersHubClient } from "./players-hub-client";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Search players — FP NFL",
+  title: "Players — FP NFL",
+  description:
+    "Search draft prospects and combine alumni. Consensus top prospects and 99+ FP profiles on one scale.",
 };
 
-export default function PlayerSearchPage() {
+export default async function PlayerSearchPage() {
+  const featured = await getPlayersDirectoryFeatured();
+
   return (
-    <main className="mx-auto max-w-6xl px-7 py-10">
-      <h1 className="mb-2 text-2xl font-black tracking-tight">Find a player</h1>
-      <p className="mb-8 text-sm text-[var(--fp-txt-muted)]">
-        Draft prospects and combine alumni — same profiles, same FP Score scale.
-      </p>
-      <PlayerSearchClient />
+    <main>
+      <PlayersHubClient featured={featured} />
     </main>
   );
 }

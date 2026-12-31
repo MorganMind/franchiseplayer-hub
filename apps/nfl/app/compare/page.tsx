@@ -1,35 +1,56 @@
 import Link from "next/link";
 import { SizeRadarVs, FVGauge } from "@fp/ui";
 import { getPlayer, getProspects } from "@/lib/api";
+import { playerProfileRoute } from "@/lib/paths";
+import { ComparePicker } from "./compare-picker";
 
 type Props = { searchParams: Promise<{ a?: string; b?: string }> };
+
+export const dynamic = "force-dynamic";
 
 export default async function ComparePage({ searchParams }: Props) {
   const { a, b } = await searchParams;
   const prospects = await getProspects();
-  const slugA = a ?? prospects[0]?.slug;
-  const slugB = b ?? prospects[1]?.slug ?? prospects[0]?.slug;
+  const suggestions = prospects.slice(0, 10);
+  const slugA = a?.trim() || undefined;
+  const slugB = b?.trim() || undefined;
   const playerA = slugA ? await getPlayer(slugA) : null;
-  const playerB = slugB && slugB !== slugA ? await getPlayer(slugB) : null;
+  const playerB =
+    slugB && slugB !== slugA ? await getPlayer(slugB) : null;
+
+  const slotA =
+    slugA && playerA
+      ? {
+          slug: slugA,
+          fullName: playerA.fullName,
+          position: playerA.position,
+          school: playerA.school,
+        }
+      : null;
+  const slotB =
+    slugB && playerB
+      ? {
+          slug: slugB,
+          fullName: playerB.fullName,
+          position: playerB.position,
+          school: playerB.school,
+        }
+      : null;
 
   return (
     <main className="mx-auto max-w-6xl px-7 py-8">
       <h1 className="text-2xl font-bold text-[var(--fp-gold-pale)]">Head-to-head</h1>
-      <p className="mt-2 text-sm text-[var(--fp-txt-muted)]">
+      <p className="mt-2 max-w-2xl text-sm text-[var(--fp-txt-muted)]">
         Size-interaction radar compares raw vs size-adjusted athleticism — comparison only.
       </p>
 
-      <div className="mt-6 flex flex-wrap gap-2 text-sm">
-        {prospects.map((p) => (
-          <Link
-            key={p.slug}
-            href={`/compare?a=${slugA}&b=${p.slug}`}
-            className="rounded-full border border-[var(--fp-border)] px-3 py-1 hover:border-[var(--fp-gold)]"
-          >
-            {p.fullName}
-          </Link>
-        ))}
-      </div>
+      <ComparePicker
+        slugA={slugA}
+        slugB={slugB}
+        playerA={slotA}
+        playerB={slotB}
+        suggestions={suggestions}
+      />
 
       {playerA && playerB ? (
         <>
@@ -55,7 +76,7 @@ export default async function ComparePage({ searchParams }: Props) {
           </div>
         </>
       ) : (
-        <p className="mt-8 text-[var(--fp-txt-muted)]">Pick two players to compare.</p>
+        <p className="mt-8 text-[var(--fp-txt-muted)]">Choose two players above to compare.</p>
       )}
     </main>
   );
@@ -64,7 +85,10 @@ export default async function ComparePage({ searchParams }: Props) {
 function CompareCard({ player }: { player: NonNullable<Awaited<ReturnType<typeof getPlayer>>> }) {
   return (
     <div className="rounded-xl border border-[var(--fp-border)] bg-[var(--fp-panel)] p-4 text-center">
-      <Link href={`/players/${player.slug}`} className="text-lg font-semibold text-[var(--fp-gold-bright)]">
+      <Link
+        href={playerProfileRoute(player.slug)}
+        className="text-lg font-semibold text-[var(--fp-gold-bright)]"
+      >
         {player.fullName}
       </Link>
       <p className="text-sm text-[var(--fp-txt-muted)]">

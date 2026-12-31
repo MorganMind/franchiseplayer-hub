@@ -1118,6 +1118,12 @@
   color: var(--fp-gold-muted, #8a7a4a);
 }
 
+.rosterChart .field {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+}
+
 .field {
   position: relative;
   margin: 12px;

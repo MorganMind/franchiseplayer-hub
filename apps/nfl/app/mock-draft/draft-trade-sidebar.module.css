@@ -1,0 +1,228 @@
+.dock {
+  flex: none;
+  width: min(368px, calc(38vw));
+  max-width: 400px;
+  position: sticky;
+  top: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  z-index: 2;
+}
+
+.heroTradeSlot {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  border-left: 1px solid color-mix(in srgb, var(--fp-border) 65%, transparent);
+  background: color-mix(in srgb, var(--fp-panel) 70%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.heroTab {
+  flex: none;
+  margin: 0;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  border: 1px solid var(--fp-border);
+  border-radius: 10px;
+  background: var(--fp-panel-2, var(--fp-panel));
+  color: var(--fp-txt-muted);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.heroTab:hover {
+  color: var(--fp-gold-bright);
+  border-color: color-mix(in srgb, var(--fp-gold) 45%, var(--fp-border));
+  background: color-mix(in srgb, var(--fp-gold) 6%, var(--fp-panel));
+}
+
+.heroTabIcon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  opacity: 0.92;
+}
+
+.heroTabLabel {
+  flex: none;
+}
+
+.heroTabBadge {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--fp-gold);
+  color: #120e04;
+  font-size: 10px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  padding: 0 5px;
+}
+
+.heroTabBadgePending {
+  color: var(--fp-txt-muted);
+  background: color-mix(in srgb, var(--fp-border) 50%, transparent);
+}
+
+.panel {
+  flex: 1;
+  border: 1px solid color-mix(in srgb, var(--fp-border) 75%, transparent);
+  border-radius: 0;
+  border-right: none;
+  border-top: none;
+  background: color-mix(in srgb, var(--fp-panel) 72%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  max-height: 100vh;
+  overflow: hidden;
+}
+
+.panelHd {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid var(--fp-border);
+}
+
+.panelTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fp-txt);
+}
+
+.panelHdMain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.panelBadge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--fp-gold-bright);
+  background: color-mix(in srgb, var(--fp-gold) 18%, transparent);
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.panelBadgePending {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--fp-txt-muted);
+  background: color-mix(in srgb, var(--fp-border) 45%, transparent);
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.closeBtn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--fp-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fp-txt-muted);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.closeBtn:hover {
+  color: var(--fp-txt);
+  border-color: var(--fp-gold-muted);
+}
+
+.panelBody {
+  padding: 12px 14px 16px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.offerStack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.completedStack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--fp-border);
+}
+
+.completedCard {
+  border: none;
+  padding: 0;
+}
+
+.offerCard {
+  border: 1px solid var(--fp-border);
+  border-radius: 12px;
+  padding: 10px 10px 12px;
+  background: color-mix(in srgb, var(--fp-panel) 92%, #000 8%);
+}
+
+@media (max-width: 1080px) {
+  .heroTradeSlot {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    border-left: none;
+    border-top: 1px solid color-mix(in srgb, var(--fp-border) 65%, transparent);
+    padding: 8px 12px;
+  }
+
+  .dock {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-width: none;
+    z-index: 70;
+    padding: 0;
+  }
+
+  .panel {
+    min-height: 100%;
+    max-height: none;
+    border-radius: 0;
+    border-left: none;
+  }
+}

@@ -1,0 +1,255 @@
+.wrap {
+  margin-top: 1.75rem;
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+@media (max-width: 720px) {
+  .slots {
+    grid-template-columns: 1fr;
+  }
+  .swapBtn {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+}
+
+.slot {
+  border-radius: 14px;
+  border: 2px solid var(--fp-border);
+  background: var(--fp-panel);
+  padding: 1rem 1.1rem;
+  min-height: 96px;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.slotActive {
+  border-color: var(--fp-gold-muted);
+  box-shadow: 0 0 0 1px rgba(201, 168, 76, 0.25);
+}
+
+.slotLabel {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fp-gold-muted);
+}
+
+.slotEmpty {
+  margin-top: 0.5rem;
+  font-size: 0.88rem;
+  color: var(--fp-txt-faint);
+}
+
+.slotName {
+  margin-top: 0.35rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--fp-txt);
+}
+
+.slotMeta {
+  margin-top: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--fp-txt-muted);
+}
+
+.slotClear {
+  margin-top: 0.65rem;
+  font-size: 0.75rem;
+  color: var(--fp-gold);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.swapBtn {
+  align-self: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--fp-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--fp-txt-muted);
+  cursor: pointer;
+  font-size: 1.1rem;
+}
+
+.swapBtn:hover {
+  border-color: var(--fp-gold-muted);
+  color: var(--fp-gold-bright);
+}
+
+.toolbar {
+  margin-top: 1.25rem;
+  border-radius: 14px;
+  border: 1px solid var(--fp-border);
+  background: rgba(0, 0, 0, 0.2);
+  padding: 1rem 1.1rem;
+}
+
+.searchRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.searchField {
+  position: relative;
+  flex: 1;
+}
+
+.searchInput {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--fp-border);
+  background: var(--fp-panel);
+  padding: 0.75rem 1rem 0.75rem 2.5rem;
+  font-size: 0.95rem;
+  color: var(--fp-txt);
+}
+
+.searchInput:focus {
+  outline: none;
+  border-color: var(--fp-gold-muted);
+}
+
+.searchIcon {
+  position: absolute;
+  left: 0.85rem;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  color: var(--fp-txt-faint);
+  pointer-events: none;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 0.85rem;
+}
+
+.chip {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--fp-border);
+  background: transparent;
+  color: var(--fp-txt-muted);
+  cursor: pointer;
+}
+
+.chipOn {
+  border-color: var(--fp-gold-muted);
+  color: var(--fp-gold-bright);
+  background: rgba(201, 168, 76, 0.08);
+}
+
+.hint {
+  margin-top: 0.65rem;
+  font-size: 0.78rem;
+  color: var(--fp-txt-faint);
+}
+
+.results {
+  margin-top: 0.85rem;
+  max-height: 280px;
+  overflow-y: auto;
+  border-radius: 12px;
+  border: 1px solid var(--fp-border);
+  background: var(--fp-panel);
+}
+
+.resultRow {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0.7rem 0.9rem;
+  border: none;
+  border-top: 1px solid var(--fp-border);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.resultRow:first-child {
+  border-top: none;
+}
+
+.resultRow:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.resultName {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.resultSub {
+  font-size: 0.78rem;
+  color: var(--fp-txt-muted);
+  margin-top: 2px;
+}
+
+.resultAdd {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--fp-gold);
+}
+
+.suggested {
+  margin-top: 1rem;
+}
+
+.suggestedTitle {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--fp-txt-muted);
+  margin-bottom: 0.5rem;
+}
+
+.suggestedList {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+
+.suggestedList::-webkit-scrollbar {
+  height: 4px;
+}
+
+.suggestedBtn {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--fp-border);
+  background: var(--fp-panel);
+  color: var(--fp-txt);
+  cursor: pointer;
+}
+
+.suggestedBtn:hover {
+  border-color: var(--fp-gold-muted);
+}

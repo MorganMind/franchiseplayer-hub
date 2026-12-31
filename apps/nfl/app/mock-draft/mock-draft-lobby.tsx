@@ -10,6 +10,7 @@ import {
   TEAM_DIVISION,
 } from "@/lib/nfl-divisions";
 import type { DraftSpeed, MockTeam } from "@/lib/mock-draft-engine";
+import type { CpuTradeFrequency } from "@/lib/draft-trade-types";
 import { MAX_ROUNDS } from "@/lib/mock-draft-engine";
 import { formatPlayerName } from "@/lib/decode-html-entities";
 import { positionGroupForPick } from "@/lib/mock-draft-positions";
@@ -28,32 +29,36 @@ const VIEW_SORT: Record<ViewMode, { short: string; title: string }> = {
   capital: { short: "Cap", title: "Draft capital" },
 };
 
+const DL_GAP = 13;
+const DL_ARM = 1.5 * DL_GAP;
+const OL_STEP = (2 * DL_ARM) / 4;
+
 const OFF_FORMATION = [
-  { pos: "WR", nm: "WR1", x: 8, y: 26, need: "WR" },
-  { pos: "WR", nm: "WR3", x: 92, y: 26, need: "WR" },
-  { pos: "WR", nm: "WR2", x: 77, y: 41, need: "WR" },
-  { pos: "LT", nm: "LT", x: 26, y: 60, need: "OT" },
-  { pos: "LG", nm: "LG", x: 38, y: 60, need: "IOL" },
+  { pos: "WR", nm: "WR1", x: 8, y: 60, need: "WR" },
+  { pos: "WR", nm: "WR3", x: 92, y: 68, need: "WR" },
+  { pos: "WR", nm: "WR2", x: 8 + OL_STEP, y: 68, need: "WR" },
+  { pos: "LT", nm: "LT", x: 50 - DL_ARM, y: 60, need: "OT" },
+  { pos: "LG", nm: "LG", x: 50 - DL_ARM + OL_STEP, y: 60, need: "IOL" },
   { pos: "C", nm: "C", x: 50, y: 60, need: "IOL" },
-  { pos: "RG", nm: "RG", x: 62, y: 60, need: "IOL" },
-  { pos: "RT", nm: "RT", x: 74, y: 60, need: "OT" },
-  { pos: "TE", nm: "TE", x: 88, y: 60, need: "TE" },
-  { pos: "QB", nm: "QB", x: 50, y: 77, need: "QB" },
-  { pos: "RB", nm: "RB", x: 50, y: 91, need: "RB" },
+  { pos: "RG", nm: "RG", x: 50 + DL_ARM - OL_STEP, y: 60, need: "IOL" },
+  { pos: "RT", nm: "RT", x: 50 + DL_ARM, y: 60, need: "OT" },
+  { pos: "TE", nm: "TE", x: 50 + DL_ARM + OL_STEP, y: 60, need: "TE" },
+  { pos: "QB", nm: "QB", x: 50, y: 75, need: "QB" },
+  { pos: "RB", nm: "RB", x: 50, y: 89, need: "RB" },
 ];
 
 const DEF_FORMATION = [
-  { pos: "S", nm: "S1", x: 38, y: 12, need: "S" },
-  { pos: "S", nm: "S2", x: 62, y: 12, need: "S" },
-  { pos: "CB", nm: "CB1", x: 8, y: 33, need: "CB" },
-  { pos: "CB", nm: "CB2", x: 92, y: 33, need: "CB" },
-  { pos: "LB", nm: "LB1", x: 28, y: 34, need: "LB" },
-  { pos: "LB", nm: "MLB", x: 50, y: 30, need: "LB" },
-  { pos: "LB", nm: "LB2", x: 72, y: 34, need: "LB" },
-  { pos: "EDGE", nm: "EDGE", x: 22, y: 54, need: "EDGE" },
-  { pos: "DT", nm: "IDL", x: 42, y: 56, need: "IDL" },
-  { pos: "DT", nm: "NT", x: 58, y: 56, need: "IDL" },
-  { pos: "EDGE", nm: "EDGE", x: 78, y: 54, need: "EDGE" },
+  { pos: "S", nm: "S1", x: 38, y: 7, need: "S" },
+  { pos: "S", nm: "S2", x: 62, y: 7, need: "S" },
+  { pos: "CB", nm: "CB1", x: 8, y: 40, need: "CB" },
+  { pos: "CB", nm: "CB2", x: 92, y: 40, need: "CB" },
+  { pos: "LB", nm: "LB1", x: 28, y: 26, need: "LB" },
+  { pos: "LB", nm: "MLB", x: 50, y: 22, need: "LB" },
+  { pos: "LB", nm: "LB2", x: 72, y: 26, need: "LB" },
+  { pos: "EDGE", nm: "EDGE", x: 50 - DL_ARM, y: 41, need: "EDGE" },
+  { pos: "DT", nm: "IDL", x: 50 - 0.5 * DL_GAP, y: 41, need: "IDL" },
+  { pos: "DT", nm: "NT", x: 50 + 0.5 * DL_GAP, y: 41, need: "IDL" },
+  { pos: "EDGE", nm: "EDGE", x: 50 + DL_ARM, y: 41, need: "EDGE" },
 ];
 
 const SPEED_OPTIONS: { id: DraftSpeed; label: string }[] = [
@@ -205,7 +210,7 @@ export function MockDraftLobby({
   onRounds: (n: number) => void;
   speed: DraftSpeed;
   onSpeed: (s: DraftSpeed) => void;
-  onStart: () => void;
+  onStart: (opts: { tradesMode: CpuTradeFrequency }) => void;
   onQuickSim: () => void;
 }) {
   const [view, setView] = useState<ViewMode>("conf");
@@ -218,7 +223,7 @@ export function MockDraftLobby({
   };
   const [query, setQuery] = useState("");
   const [advOpen, setAdvOpen] = useState(false);
-  const [curSide, setCurSide] = useState<"off" | "def">("off");
+  const [curSide, setCurSide] = useState<"off" | "def" | "all">("all");
   const [boardMode, setBoardMode] = useState<"FP" | "CON">("FP");
   const [tradesMode, setTradesMode] = useState("real");
 
@@ -509,7 +514,9 @@ export function MockDraftLobby({
                 type="button"
                 className={styles.start}
                 disabled={!selectedTeamId}
-                onClick={onStart}
+                onClick={() =>
+                  onStart({ tradesMode: tradesMode as CpuTradeFrequency })
+                }
               >
                 {selectedTeamId ? "Start draft" : "Select a team to start"}
                 <span className={styles.startSub}>
@@ -548,7 +555,11 @@ export function MockDraftLobby({
                 </button>
               ))}
             </div>
-            <span className={styles.mockBadge}>Pick order only · sim coming soon</span>
+            <span className={styles.mockBadge}>
+              {tradesMode === "off"
+                ? "CPU offers off for this mock"
+                : "CPU trade offers in the draft room"}
+            </span>
           </div>
           <div className={styles.setgrp}>
             <span className={styles.setgrpLabel}>Order format</span>
@@ -695,11 +706,18 @@ export function MockDraftLobby({
           )}
 
           {selected ? (
-            <div className={styles.card} style={{ marginTop: 14 }}>
+            <div className={`${styles.card} ${styles.rosterChart}`} style={{ marginTop: 14 }}>
               <div className={styles.cardHd}>
                 <span className={styles.dot} />
                 <h3>Roster needs</h3>
                 <div className={styles.seg} style={{ marginLeft: "auto", padding: 2 }}>
+                  <button
+                    type="button"
+                    className={curSide === "all" ? styles.segOn : ""}
+                    onClick={() => setCurSide("all")}
+                  >
+                    All
+                  </button>
                   <button
                     type="button"
                     className={curSide === "off" ? styles.segOn : ""}
@@ -717,25 +735,47 @@ export function MockDraftLobby({
                 </div>
               </div>
               <div className={styles.field}>
-                <div className={styles.los} style={{ top: curSide === "off" ? "60%" : "55%" }} />
-                {(curSide === "off" ? OFF_FORMATION : DEF_FORMATION).map((p) => {
-                  const isNeed = needSet.has(p.need);
-                  const ini = p.nm
-                    .replace(/[0-9]/g, "")
-                    .slice(0, 2)
-                    .toUpperCase();
-                  return (
-                    <div
-                      key={`${p.pos}-${p.x}`}
-                      className={`${styles.pl} ${isNeed ? styles.plNeed : ""}`}
-                      style={{ left: `${p.x}%`, top: `${p.y}%` }}
-                    >
-                      <div className={styles.plPh}>{ini}</div>
-                      <div className={styles.plPo}>{p.pos}</div>
-                      <div className={styles.plNm}>{p.nm}</div>
-                    </div>
-                  );
-                })}
+                <div className={styles.los} style={{ top: "50%" }} />
+                {(curSide === "off" || curSide === "all" ? OFF_FORMATION : []).map(
+                  (p) => {
+                    const isNeed = needSet.has(p.need);
+                    const ini = p.nm
+                      .replace(/[0-9]/g, "")
+                      .slice(0, 2)
+                      .toUpperCase();
+                    return (
+                      <div
+                        key={`off-${p.pos}-${p.x}`}
+                        className={`${styles.pl} ${isNeed ? styles.plNeed : ""}`}
+                        style={{ left: `${p.x}%`, top: `${p.y}%` }}
+                      >
+                        <div className={styles.plPh}>{ini}</div>
+                        <div className={styles.plPo}>{p.pos}</div>
+                        <div className={styles.plNm}>{p.nm}</div>
+                      </div>
+                    );
+                  },
+                )}
+                {(curSide === "def" || curSide === "all" ? DEF_FORMATION : []).map(
+                  (p) => {
+                    const isNeed = needSet.has(p.need);
+                    const ini = p.nm
+                      .replace(/[0-9]/g, "")
+                      .slice(0, 2)
+                      .toUpperCase();
+                    return (
+                      <div
+                        key={`def-${p.pos}-${p.x}`}
+                        className={`${styles.pl} ${isNeed ? styles.plNeed : ""}`}
+                        style={{ left: `${p.x}%`, top: `${p.y}%` }}
+                      >
+                        <div className={styles.plPh}>{ini}</div>
+                        <div className={styles.plPo}>{p.pos}</div>
+                        <div className={styles.plNm}>{p.nm}</div>
+                      </div>
+                    );
+                  },
+                )}
               </div>
               <div className={styles.dclegend}>
                 <span className={styles.ring} />

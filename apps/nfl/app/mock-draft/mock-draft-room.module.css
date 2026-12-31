@@ -1,7 +1,41 @@
+.draftShell {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  padding: 0 12px 40px 24px;
+  overflow-x: clip;
+}
+
 .wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
   max-width: 1420px;
-  margin: 0 auto;
-  padding: 0 24px 40px;
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+}
+
+/* Trades panel open: drop the formation view so the board + deal have room. */
+.draftShellTradesOpen {
+  padding-right: 24px;
+  gap: 20px;
+}
+
+.draftShellTradesOpen .cField {
+  display: none;
+}
+
+.draftShellTradesOpen .team {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.draftShellTradesOpen .cSide {
+  grid-column: 1;
 }
 
 .monoTile {
@@ -25,29 +59,80 @@
   margin: 18px 0 20px;
   overflow: hidden;
   background: var(--fp-panel);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .clock {
   flex: none;
   width: 252px;
-  padding: 22px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
   border-right: 1px solid var(--fp-border);
   transition: 0.2s;
+}
+
+.clockHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.clockHead .clockLbl {
+  flex: 1;
+  min-width: 0;
+}
+
+.clockHeadTrail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 52%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.clockHeadTrail .clockNeeds {
+  justify-content: flex-end;
+}
+
+.clockUtilMobile {
+  display: none;
 }
 
 .clockLbl {
   font-family: var(--font-mono), ui-monospace, monospace;
   font-size: 11px;
-  letter-spacing: 1.3px;
+  letter-spacing: 1.1px;
   text-transform: uppercase;
   color: var(--fp-txt-faint, #6f6c64);
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
+}
+
+.clockTimerInline {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--fp-txt-muted);
+  letter-spacing: 0.2px;
+}
+
+.clockYou .clockTimerInline {
+  color: var(--fp-gold-muted, var(--fp-gold));
 }
 
 .pulse {
@@ -59,8 +144,9 @@
 
 .teamRow {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
+  min-width: 0;
 }
 
 .clockLogo {
@@ -70,17 +156,47 @@
   padding: 4px;
 }
 
+.clockTeamBlock {
+  flex: 1;
+  min-width: 0;
+}
+
 .clockTeam {
-  font-size: 25px;
+  font-size: 19px;
   font-weight: 800;
-  letter-spacing: -0.4px;
-  line-height: 1;
+  letter-spacing: -0.35px;
+  line-height: 1.12;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .clockMeta {
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 12.5px;
+  font-size: 11.5px;
   color: var(--fp-txt-muted);
+  margin-top: 3px;
+  line-height: 1.2;
+}
+
+.clockNeeds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  justify-content: flex-end;
+}
+
+.clockTimer {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fp-txt-muted);
+  letter-spacing: 0.2px;
+}
+
+.clockYou .clockTimer {
+  color: var(--fp-gold-muted, var(--fp-gold));
 }
 
 .clockYou {
@@ -136,17 +252,30 @@
 }
 
 .timeline {
-  flex: 1;
+  flex: 1 1 0%;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: stretch;
   gap: 10px;
   padding: 16px;
   overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  min-height: 268px;
+}
+
+.timelineSpacer {
+  flex: none;
+  height: 1px;
 }
 
 .tl {
   flex: none;
   width: 166px;
+  min-height: 236px;
+  box-sizing: border-box;
   border: 1px solid var(--fp-border);
   border-radius: 11px;
   padding: 11px 12px;
@@ -156,67 +285,190 @@
   gap: 9px;
 }
 
+.tlUpcoming {
+  position: relative;
+}
+
+.tlUpcoming:hover .tlTradeOverlay,
+.tlUpcoming:focus-within .tlTradeOverlay {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tlTradeOverlay {
+  position: absolute;
+  inset: 0;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  background: color-mix(in srgb, #070605 72%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+.tlTradeBtn {
+  width: 100%;
+  border: 1px solid color-mix(in srgb, var(--fp-gold) 55%, var(--fp-border));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--fp-gold) 22%, var(--fp-panel));
+  color: var(--fp-gold-bright);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  padding: 10px 8px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.tlTradeBtn:hover {
+  background: color-mix(in srgb, var(--fp-gold) 32%, var(--fp-panel));
+}
+
 .tlPk {
   font-family: var(--font-mono), ui-monospace, monospace;
   font-size: 10px;
   letter-spacing: 0.4px;
   color: var(--fp-txt-faint, #6f6c64);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
 }
 
 .tlDone {
   opacity: 0.82;
 }
 
-.tlBody {
+.pickPlayer {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 2px;
+  flex: 1;
+  min-height: 145px;
 }
 
-.pPhoto {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
+.pickPhoto {
+  width: 100%;
+  height: 72px;
+  border-radius: 8px;
+  overflow: hidden;
   background: linear-gradient(145deg, #1a1812, #0c0b08);
   border: 1px solid var(--fp-border);
   display: grid;
   place-items: center;
   font-family: var(--font-mono), ui-monospace, monospace;
   font-weight: 700;
-  font-size: 11px;
-  color: var(--fp-gold-pale);
-  flex: none;
-}
-
-.plName {
-  font-weight: 700;
   font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--fp-gold-pale);
 }
 
-.plTeam {
+.pickPhotoImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.pickPhotoUpcoming {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-content: stretch;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px 8px;
+  min-height: 72px;
+  height: auto;
+}
+
+.tlClockFoot {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--fp-txt-muted);
-  margin-top: 3px;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding-top: 4px;
+  margin-top: 2px;
+  border-top: 1px solid color-mix(in srgb, var(--fp-border) 80%, transparent);
 }
 
-.tlLogoSm {
-  width: 19px;
-  height: 19px;
-  font-size: 8.5px;
-  border-radius: 5px;
-  padding: 2px;
+.tlClockLbl,
+.tlClockLblYou {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.tlClockLbl {
+  color: var(--fp-txt-muted);
+}
+
+.tlClockLblYou {
+  color: var(--fp-gold-bright);
+}
+
+.tlClockTimer {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--fp-gold-pale);
+  font-variant-numeric: tabular-nums;
+}
+
+.tlNow .tlClockTimer {
+  color: var(--fp-gold-bright);
+}
+
+.pickMeta {
+  min-width: 0;
+  min-height: 62px;
+}
+
+.pickName {
+  font-weight: 700;
+  font-size: 12.5px;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pickSub {
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: var(--fp-txt-muted);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pickPos {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 600;
+  color: var(--fp-gold);
+}
+
+.pickDot {
+  margin: 0 3px;
+  opacity: 0.6;
 }
 
 .uHead {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 9px;
+  min-height: 40px;
+  flex: none;
 }
 
 .tlLogoMd {
@@ -227,8 +479,16 @@
 }
 
 .tName {
+  flex: 1;
+  min-width: 0;
   font-weight: 700;
   font-size: 14px;
+  line-height: 1.2;
+  min-height: 2.4em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .needRow {
@@ -259,7 +519,7 @@
 }
 
 .tlMine .tName,
-.tlMine .plName {
+.tlMine .pickName {
   color: var(--fp-gold-bright);
 }
 
@@ -267,11 +527,28 @@
   border-color: var(--fp-gold-muted);
 }
 
+.tlMyNext {
+  border-color: color-mix(in srgb, var(--fp-border) 55%, #6b6b6b 45%);
+  background: color-mix(in srgb, var(--fp-panel-2) 70%, #1c1c1c 30%);
+}
+
+.tlMyNext .tlPk {
+  color: var(--fp-txt-muted);
+}
+
+.tlMyNext .tName {
+  color: var(--fp-txt);
+}
+
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 432px;
   gap: 22px;
   align-items: start;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .card {
@@ -279,6 +556,9 @@
   border-radius: 14px;
   background: var(--fp-panel);
   overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .cardHd {
@@ -288,6 +568,7 @@
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .cardHd h3 {
@@ -312,12 +593,65 @@
   align-items: start;
 }
 
-.cAction {
+.cActionSpan {
   grid-column: 1 / -1;
+}
+
+.cSide .action {
+  padding: 14px 14px;
+}
+
+.cSide .actionWait {
+  padding: 16px 14px;
+  text-align: left;
+}
+
+.cSide .aRow {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.cSide .aRowCenter {
+  justify-content: flex-start;
+}
+
+.cSide .simbtn {
+  width: 100%;
+}
+
+.cSide .btnrow {
+  flex-direction: column;
+  width: 100%;
+}
+
+.cSide .draftCta,
+.cSide .tradeBtn {
+  width: 100%;
+}
+
+.cSide .valbar {
+  width: 100%;
 }
 
 .cField {
   grid-column: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.cField .field {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  flex: none;
+}
+
+.cField .dcleg {
+  flex: none;
+  min-height: 48px;
+  padding: 0 16px;
+  align-items: center;
 }
 
 .cSide {
@@ -378,6 +712,23 @@
   color: var(--fp-gold-pale);
 }
 
+.actionAvatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex: none;
+  border: 1px solid var(--fp-border);
+  background: linear-gradient(145deg, #1a1812, #0c0b08);
+}
+
+.actionAvatarImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
 .selpNm {
   font-weight: 700;
   font-size: 16px;
@@ -399,6 +750,18 @@
   color: var(--fp-txt-muted);
   flex: 1;
   min-width: 180px;
+  flex-wrap: wrap;
+}
+
+.valMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.valMeta .np {
+  margin-top: 0;
 }
 
 .vp {
@@ -540,6 +903,22 @@
   font-size: 10px;
   font-weight: 700;
   color: var(--fp-gold-pale);
+  overflow: hidden;
+  flex: none;
+}
+
+.plPhImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 50%;
+}
+
+.plPhSilhouette img,
+.plPhSilhouette svg {
+  width: 92%;
+  height: 92%;
 }
 
 .plPo {
@@ -569,9 +948,13 @@
 }
 
 .plRookie .plPh {
+  border: 1px solid var(--fp-gold-bright);
+  box-shadow: 0 0 0 1px rgba(201, 168, 76, 0.35);
+}
+
+.plRookie .plPh:not(.plPhPhoto) {
   background: linear-gradient(145deg, var(--fp-gold-bright), var(--fp-gold));
   color: #120e04;
-  border: 1px solid var(--fp-gold-bright);
 }
 
 .plRookie .plPo {
@@ -698,6 +1081,9 @@
   align-items: center;
   padding: 10px 12px;
   border-bottom: 1px solid var(--fp-border);
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .chip {
@@ -724,6 +1110,9 @@
 .bsearch {
   position: relative;
   margin-left: auto;
+  flex: 1 1 96px;
+  min-width: 0;
+  max-width: 160px;
 }
 
 .bsearch input {
@@ -733,7 +1122,9 @@
   color: var(--fp-txt);
   font-size: 12px;
   padding: 6px 10px 6px 26px;
-  width: 118px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   outline: none;
 }
 
@@ -799,6 +1190,29 @@
   margin-top: 3px;
 }
 
+.prowAvatar {
+  width: 36px;
+  height: 44px;
+  flex: none;
+  border-radius: 7px;
+  overflow: hidden;
+  background: linear-gradient(145deg, #1a1812, #0c0b08);
+  border: 1px solid var(--fp-border);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 11px;
+  color: var(--fp-gold-pale);
+}
+
+.prowAvatarImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
 .prowWho {
   flex: 1;
   min-width: 0;
@@ -848,9 +1262,35 @@
   margin-top: 5px;
 }
 
-.prowDb {
+.prowView {
   flex: none;
   display: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--fp-line-2, #302f2a);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--fp-txt-dim, #9a968c);
+  padding: 0;
+  cursor: pointer;
+  transition: 0.12s;
+}
+
+.prow:hover .prowView {
+  display: flex;
+}
+
+.prowView:hover {
+  color: var(--fp-gold-bright, #e8cd78);
+  border-color: rgba(201, 168, 76, 0.45);
+  background: rgba(201, 168, 76, 0.06);
+}
+
+.prowDb {
+  flex: none;
+  display: block;
   border: none;
   border-radius: 8px;
   background: linear-gradient(145deg, var(--fp-gold-bright), var(--fp-gold));
@@ -859,29 +1299,328 @@
   font-size: 11.5px;
   padding: 7px 11px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
-.prowSel .prowDb {
-  display: block;
+.prowDb:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  filter: grayscale(0.35);
 }
 
-:global(.yourturn) .prow:hover .prowDb {
-  display: block;
+@media (hover: none) {
+  .prowView {
+    display: flex;
+  }
 }
 
-:global(.yourturn) .prow:hover .prowRt {
+.boardYourTurn {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fp-gold) 55%, var(--fp-border));
+}
+
+.mobileTrayBackdrop,
+.mobileTrayDock {
   display: none;
 }
 
+/* Tablet + phone: same compact draft room (bottom tray, stacked hero, etc.) */
 @media (max-width: 1080px) {
+  .draftShell {
+    padding: 0 10px 12px;
+    flex-direction: column;
+    overflow-x: clip;
+  }
+
+  .draftShellTradesOpen {
+    padding-right: 10px;
+    gap: 0;
+  }
+
+  .wrap {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    max-width: 100%;
+    padding-bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+    overflow-x: clip;
+  }
+
+  .teamTrayOpen {
+    overflow: hidden;
+  }
+
+  .status {
+    flex-direction: column;
+    margin: 10px 0 12px;
+    flex: none;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .status > * {
+    min-width: 0;
+    max-width: 100%;
+    align-self: stretch;
+  }
+
+  .clock {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    border-right: none;
+    border-bottom: 1px solid var(--fp-border);
+    padding: 10px 12px;
+    gap: 6px;
+  }
+
+  .clockLogo {
+    width: 38px;
+    height: 38px;
+  }
+
+  .clockTeam {
+    font-size: 16px;
+    -webkit-line-clamp: 1;
+  }
+
+  .clockMeta {
+    font-size: 11px;
+    margin-top: 2px;
+  }
+
+  .clockHeadTrail {
+    max-width: min(62%, 220px);
+    gap: 5px;
+  }
+
+  .nd {
+    font-size: 9px;
+    padding: 2px 5px;
+  }
+
+  .clockUtilDesktop {
+    display: none;
+  }
+
+  .clockUtilMobile {
+    display: flex;
+    margin-top: 0;
+    gap: 5px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .clockUtilMobile .utilBtn {
+    padding: 5px 7px;
+    font-size: 10px;
+  }
+
+  .timeline {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 152px;
+    padding: 10px 12px;
+  }
+
+  .tl {
+    width: 148px;
+    min-height: 210px;
+    padding: 9px 10px;
+  }
+
+  .heroTradeSlot {
+    padding: 0 6px;
+  }
+
   .grid {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-height: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
     grid-template-columns: 1fr;
   }
+
   .team {
     grid-template-columns: 1fr;
   }
+
   .cField,
   .cSide {
     grid-column: 1;
+  }
+
+  .team {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    max-height: min(84vh, 720px);
+    margin: 0;
+    padding: 0 10px calc(64px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    transform: translateY(100%);
+    transition: transform 0.28s ease;
+    background: color-mix(in srgb, var(--fp-panel) 94%, transparent);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    border-radius: 16px 16px 0 0;
+    border: 1px solid var(--fp-border);
+    border-bottom: none;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.45);
+  }
+
+  .team::before {
+    content: "";
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 10px auto 12px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--fp-border) 80%, var(--fp-txt-muted));
+    flex: none;
+  }
+
+  .teamTrayOpen .team {
+    transform: translateY(0);
+  }
+
+  .boardCard {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    order: -1;
+  }
+
+  .cardHd h3 {
+    flex: 0 1 auto;
+  }
+
+  .bsearch {
+    max-width: none;
+    flex: 1 1 120px;
+  }
+
+  .bfilters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+
+  .chip {
+    flex: none;
+  }
+
+  .prow {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .prowRt {
+    width: 56px;
+  }
+
+  .boardCard .cardHd {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--fp-panel);
+  }
+
+  .board {
+    max-height: none;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .bfilters {
+    position: sticky;
+    top: 49px;
+    z-index: 2;
+    background: var(--fp-panel);
+  }
+
+  .mobileTrayBackdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 58;
+    border: none;
+    padding: 0;
+    margin: 0;
+    background: rgba(0, 0, 0, 0.52);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+
+  .teamTrayOpen .mobileTrayBackdrop {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .mobileTrayDock {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 62;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid color-mix(in srgb, var(--fp-border) 70%, transparent);
+    background: color-mix(in srgb, var(--fp-panel) 82%, transparent);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+
+  .mobileTrayBtn {
+    flex: 1;
+    max-width: 420px;
+    border: 1px solid var(--fp-border);
+    border-radius: 10px;
+    background: var(--fp-panel-2, var(--fp-panel));
+    color: var(--fp-txt);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 11px 14px;
+    cursor: pointer;
+  }
+
+  .mobileTrayHint {
+    flex: none;
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fp-gold-bright);
+  }
+
+  .cField .field {
+    height: 340px;
+  }
+
+  .draftShellTradesOpen .cField {
+    display: none;
   }
 }

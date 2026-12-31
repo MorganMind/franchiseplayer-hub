@@ -48,6 +48,36 @@ export async function getProspects(): Promise<ProspectSummary[]> {
   return sampleBoard();
 }
 
+export type DirectoryAlumniCard = {
+  id: string;
+  slug: string;
+  fullName: string;
+  position: string;
+  positionGroup?: string;
+  school?: string | null;
+  draftYear?: number | null;
+  headshotUrl?: string | null;
+  fvProjected?: number | null;
+  status?: string;
+};
+
+export type PlayersDirectoryFeatured = {
+  topProspects: ProspectSummary[];
+  eliteAlumni: DirectoryAlumniCard[];
+};
+
+export async function getPlayersDirectoryFeatured(): Promise<PlayersDirectoryFeatured> {
+  const remote = await fetchJson<PlayersDirectoryFeatured>("/nfl/players/directory-featured");
+  if (remote?.topProspects?.length) {
+    return {
+      topProspects: dedupeProspects(remote.topProspects),
+      eliteAlumni: remote.eliteAlumni ?? [],
+    };
+  }
+  const board = await getProspects();
+  return { topProspects: board.slice(0, 15), eliteAlumni: [] };
+}
+
 export async function getNflTeams(): Promise<NflTeamSummary[]> {
   const remote = await fetchJson<NflTeamSummary[]>("/nfl/teams");
   return remote ?? [];
@@ -90,6 +120,42 @@ export async function getTeamDraftBoards(
 export async function getPlayer(slug: string): Promise<PlayerDetail | null> {
   const remote = await fetchJson<PlayerDetail>(`/nfl/players/${slug}`);
   return remote ?? samplePlayer(slug);
+}
+
+const playerClientInflight = new Map<string, Promise<PlayerDetail | null>>();
+const playerClientCache = new Map<string, PlayerDetail | null>();
+
+async function loadPlayerClient(slug: string): Promise<PlayerDetail | null> {
+  try {
+    const res = await fetch(`${API_BASE}/nfl/players/${slug}`);
+    if (!res.ok) return null;
+    const body = (await res.json()) as { data?: PlayerDetail };
+    return (body.data ?? body) as PlayerDetail;
+  } catch {
+    return null;
+  }
+}
+
+/** Client-side fetch (no Next cache options) — e.g. draft room preview modal. */
+export async function fetchPlayerClient(slug: string): Promise<PlayerDetail | null> {
+  if (playerClientCache.has(slug)) {
+    return playerClientCache.get(slug) ?? null;
+  }
+  let inflight = playerClientInflight.get(slug);
+  if (!inflight) {
+    inflight = loadPlayerClient(slug).then((p) => {
+      playerClientCache.set(slug, p);
+      playerClientInflight.delete(slug);
+      return p;
+    });
+    playerClientInflight.set(slug, inflight);
+  }
+  return inflight;
+}
+
+/** Warm cache before opening the preview modal (e.g. hover on details). */
+export function prefetchPlayerClient(slug: string): void {
+  void fetchPlayerClient(slug);
 }
 
 export function cardImageUrl(slug: string): string {

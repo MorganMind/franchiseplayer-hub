@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import {
   FVGauge,
   MassSpeedScatter,
@@ -11,6 +11,7 @@ import {
   TestingTapeScatter,
 } from "@fp/ui";
 import { cardImageUrl, getPlayer, getProspects } from "@/lib/api";
+import { playerProfileRoute } from "@/lib/paths";
 import {
   frameChartForPosition,
   massSpeedChartForPosition,
@@ -53,6 +54,9 @@ export default async function PlayerPage({ params }: Props) {
   const { slug } = await params;
   const player = await getPlayer(slug);
   if (!player) notFound();
+  if (player.slug && player.slug !== slug) {
+    redirect(playerProfileRoute(player.slug));
+  }
 
   const fv = player.fv.projected ?? (slug === "marcus-ellison" ? 91 : 0);
   const measRows = measScoreRows(player);
@@ -285,11 +289,6 @@ export default async function PlayerPage({ params }: Props) {
           </div>
         </PlayerSection>
       </div>
-
-      <footer className="mx-auto mt-8 max-w-[940px] text-center text-xs text-[var(--fp-txt-faint)]">
-        Independent fan/education site — not affiliated with or endorsed by the NFL, NCAA, or any
-        league.
-      </footer>
     </div>
   );
 }

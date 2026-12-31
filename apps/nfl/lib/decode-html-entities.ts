@@ -18,3 +18,13 @@ export function decodeHtmlEntities(text: string): string {
 export function formatPlayerName(name: string): string {
   return decodeHtmlEntities(name).replace(/\s+/g, " ").trim();
 }
+
+/** First initial + remaining name (e.g. `Amon-Ra St. Brown` → `A. St. Brown`). */
+export function formatPlayerNameBrief(name: string): string {
+  const full = formatPlayerName(name);
+  const parts = full.split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return full;
+  const firstChar = parts[0]!.replace(/^[^A-Za-z]*/, "").charAt(0);
+  if (!firstChar) return parts.slice(1).join(" ");
+  return `${firstChar}. ${parts.slice(1).join(" ")}`;
+}

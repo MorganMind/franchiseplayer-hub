@@ -10,6 +10,7 @@ export type ProspectSummary = {
   fvProjected?: number | null;
   consensusRank?: number | null;
   boardSourceCount?: number | null;
+  headshotUrl?: string | null;
 };
 
 export type PlayerDetail = {
@@ -24,7 +25,7 @@ export type PlayerDetail = {
   status?: "historical" | "prospect" | "nfl_roster";
   heightIn?: number;
   weightLb?: number;
-  headshotUrl?: string;
+  headshotUrl?: string | null;
   fv: { projected?: number | null; realized?: number | null };
   measurables: Record<string, number>;
   scores: {

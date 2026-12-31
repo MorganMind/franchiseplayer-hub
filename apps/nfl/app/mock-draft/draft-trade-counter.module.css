@@ -1,0 +1,84 @@
+.counterPanel {
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--fp-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fp-panel) 94%, #000 6%);
+}
+
+.counterLead {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fp-txt-muted);
+}
+
+.counterRecv {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--fp-txt);
+}
+
+.counterHint {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--fp-txt-muted);
+  line-height: 1.4;
+}
+
+.pickList {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pickBtn,
+.pickOn {
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--fp-border);
+  cursor: pointer;
+  background: var(--fp-panel);
+  color: var(--fp-txt);
+}
+
+.pickOn {
+  border-color: color-mix(in srgb, var(--fp-gold) 50%, var(--fp-border));
+  background: color-mix(in srgb, var(--fp-gold) 14%, var(--fp-panel));
+  color: var(--fp-gold-bright);
+}
+
+.counterActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.send {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--fp-gold) 55%, var(--fp-border));
+  background: color-mix(in srgb, var(--fp-gold) 18%, var(--fp-panel));
+  color: var(--fp-gold-bright);
+  cursor: pointer;
+}
+
+.cancel {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--fp-border);
+  background: transparent;
+  color: var(--fp-txt-muted);
+  cursor: pointer;
+}
