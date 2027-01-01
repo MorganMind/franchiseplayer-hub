@@ -24,7 +24,7 @@
 .targetPlayer {
   font-size: 13px;
   font-weight: 700;
-  color: var(--fp-gold-pale);
+  color: var(--fp-gold-bright);
 }
 
 .columns {
@@ -109,7 +109,7 @@
   padding: 6px 8px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--fp-border) 70%, transparent);
-  background: color-mix(in srgb, var(--fp-panel-elevated) 65%, #000 35%);
+  background: var(--fp-asset-row-bg);
 }
 
 .assetLabel {
@@ -144,7 +144,7 @@
 .valueBar {
   padding: 10px 12px 12px;
   border-top: 1px solid var(--fp-border);
-  background: color-mix(in srgb, var(--fp-panel-elevated) 50%, #000 50%);
+  background: var(--fp-value-bar-bg);
 }
 
 .valueHd {
@@ -153,7 +153,7 @@
   gap: 12px;
   margin-bottom: 8px;
   font-size: 11px;
-  color: var(--fp-txt-muted);
+  color: var(--fp-txt-dim);
 }
 
 .valueHd strong {
@@ -183,7 +183,7 @@
   align-items: center;
   justify-content: center;
   min-width: 0;
-  background: color-mix(in srgb, var(--fp-border) 55%, #1a1a1a 45%);
+  background: var(--fp-value-give-bg);
 }
 
 .valuePct {

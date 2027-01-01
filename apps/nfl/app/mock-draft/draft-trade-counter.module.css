@@ -3,19 +3,42 @@
   padding: 10px;
   border: 1px solid var(--fp-border);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--fp-panel) 94%, #000 6%);
+  background: var(--fp-counter-bg);
 }
 
-.counterLead {
-  margin: 0 0 6px;
-  font-size: 12px;
-  line-height: 1.45;
+.counterCols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+  align-items: start;
+  margin-bottom: 10px;
+}
+
+.counterCol {
+  min-width: 0;
+}
+
+.counterColHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.counterColLabel {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--fp-txt-muted);
 }
 
-.counterRecv {
-  margin: 0 0 10px;
-  font-size: 12px;
+.counterColValue {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: var(--fp-txt);
 }
 
@@ -28,20 +51,21 @@
 
 .pickList {
   list-style: none;
-  margin: 0 0 10px;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .pickBtn,
 .pickOn {
   width: 100%;
   text-align: left;
-  font-size: 12px;
+  font-size: 10.5px;
   font-weight: 600;
-  padding: 8px 10px;
+  line-height: 1.25;
+  padding: 6px 7px;
   border-radius: 8px;
   border: 1px solid var(--fp-border);
   cursor: pointer;
@@ -81,4 +105,37 @@
   background: transparent;
   color: var(--fp-txt-muted);
   cursor: pointer;
+}
+
+.proposePartner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.proposePartnerLabel {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fp-txt-muted);
+}
+
+.proposePartner select {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fp-txt);
+  background: var(--fp-panel);
+  border: 1px solid var(--fp-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.proposeHint {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--fp-txt-muted);
+  line-height: 1.45;
 }

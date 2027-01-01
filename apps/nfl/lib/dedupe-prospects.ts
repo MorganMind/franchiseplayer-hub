@@ -29,3 +29,42 @@ export function dedupeProspects(prospects: ProspectSummary[]): ProspectSummary[]
   }
   return [...best.values()];
 }
+
+/** Sort key for big-board ordering (matches mock draft list). */
+export function sortProspectsByConsensus(
+  a: ProspectSummary,
+  b: ProspectSummary,
+): number {
+  const ra = a.consensusRank ?? 9_999;
+  const rb = b.consensusRank ?? 9_999;
+  if (ra !== rb) return ra - rb;
+  return a.fullName.localeCompare(b.fullName);
+}
+
+/**
+ * Unique 1…N ordinals for ranked prospects — fixes duplicate consensus_big_board_rank rows in data.
+ */
+export function buildUniqueConsensusDisplayRanks(
+  prospects: ProspectSummary[],
+): Map<string, number> {
+  const sorted = [...prospects].sort(sortProspectsByConsensus);
+  const out = new Map<string, number>();
+  let n = 0;
+  for (const p of sorted) {
+    if (p.consensusRank == null) continue;
+    n += 1;
+    out.set(p.slug, n);
+  }
+  return out;
+}
+
+export function applyUniqueConsensusRanks(
+  prospects: ProspectSummary[],
+): ProspectSummary[] {
+  const ranks = buildUniqueConsensusDisplayRanks(prospects);
+  return prospects.map((p) => {
+    const next = ranks.get(p.slug);
+    if (next == null || next === p.consensusRank) return p;
+    return { ...p, consensusRank: next };
+  });
+}

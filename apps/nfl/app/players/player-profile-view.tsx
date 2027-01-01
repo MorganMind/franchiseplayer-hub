@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
+"use client";
+
 import Link from "next/link";
 import Image from "next/image";
-import { notFound, redirect } from "next/navigation";
 import {
   FVGauge,
   MassSpeedScatter,
@@ -10,69 +10,13 @@ import {
   ScoreBarTable,
   TestingTapeScatter,
 } from "@fp/ui";
-import { cardImageUrl, getPlayer, getProspects } from "@/lib/api";
-import { playerProfileRoute } from "@/lib/paths";
-import {
-  frameChartForPosition,
-  massSpeedChartForPosition,
-} from "@/lib/frameByPosition";
+import type { PlayerProfileRenderProps } from "@/lib/player-profile-props";
+import { formatHeight, heroMeas, scoutingBody } from "@/lib/playerDisplay";
 import { FrameAthleticismSection } from "./frame-athleticism-section";
-import {
-  athleticRadar,
-  compItems,
-  formatHeight,
-  heroMeas,
-  measScoreRows,
-  prodScoreRows,
-  scoutingBody,
-} from "@/lib/playerDisplay";
 
-type Props = { params: Promise<{ slug: string }> };
-
-export async function generateStaticParams() {
-  const prospects = await getProspects();
-  return prospects.map((p) => ({ slug: p.slug }));
-}
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await params;
-  const player = await getPlayer(slug);
-  if (!player) return { title: "Player not found" };
-  const title = `${player.fullName} — ${player.position} FP Score`;
-  const description = `${player.fullName} (${player.school ?? "college"}) — FP Score ${player.fv.projected?.toFixed(1) ?? "—"}.`;
-  const card = cardImageUrl(slug);
-  return {
-    title,
-    description,
-    alternates: { canonical: `/players/${slug}` },
-    openGraph: { title, description, images: [{ url: card }] },
-    twitter: { card: "summary_large_image", title, description, images: [card] },
-  };
-}
-
-export default async function PlayerPage({ params }: Props) {
-  const { slug } = await params;
-  const player = await getPlayer(slug);
-  if (!player) notFound();
-  if (player.slug && player.slug !== slug) {
-    redirect(playerProfileRoute(player.slug));
-  }
-
-  const fv = player.fv.projected ?? (slug === "marcus-ellison" ? 91 : 0);
-  const measRows = measScoreRows(player);
-  const prodRows = prodScoreRows(player);
-  const comps = compItems(player);
-  const radar = athleticRadar(player, measRows);
-  const pg = player.positionGroup ?? player.position ?? "DB";
-  const forty = player.measurables.forty ?? (slug === "marcus-ellison" ? 4.49 : 4.7);
-  const weight =
-    player.weightLb ??
-    (pg === "QB" ? 221 : pg === "OT" || pg === "IOL" || pg === "OL" || pg === "IDL" ? 300 : pg === "CB" || pg === "S" || pg === "DB" ? 195 : 235);
-  const heightIn =
-    player.heightIn ??
-    (pg === "QB" ? 75 : pg === "OT" || pg === "IOL" || pg === "OL" || pg === "TE" ? 77 : pg === "RB" ? 70 : 72);
-  const frameChart = frameChartForPosition(pg, heightIn, weight);
-  const massSpeedChart = massSpeedChartForPosition(pg, weight, forty);
+export function PlayerProfileView(props: PlayerProfileRenderProps) {
+  const { slug, player, fv, measRows, prodRows, comps, radar, pg, forty, weight, heightIn, frameChart, massSpeedChart } =
+    props;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -101,7 +45,6 @@ export default async function PlayerPage({ params }: Props) {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
 
-        {/* HERO */}
         <div className="relative grid grid-cols-1 items-center gap-[26px] overflow-hidden px-8 py-7 max-[720px]:grid-cols-1 md:grid-cols-[176px_1fr_auto]">
           <div
             className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_70%_at_82%_-10%,rgba(201,168,76,0.1),transparent_55%)]"
@@ -179,10 +122,7 @@ export default async function PlayerPage({ params }: Props) {
           subtitle={`Every ${pg} as a dot. The whole field is the context — the outlier is just the one in the corner.`}
         >
           <div className="grid gap-[18px] max-[720px]:grid-cols-1 md:grid-cols-2">
-            <ScatterCard
-              title="Mass × Speed"
-              sub="Heavy and fast — the momentum corner few reach."
-            >
+            <ScatterCard title="Mass × Speed" sub="Heavy and fast — the momentum corner few reach.">
               <MassSpeedScatter
                 highlightName={player.fullName}
                 weightLb={weight}

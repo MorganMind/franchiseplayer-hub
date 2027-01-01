@@ -3,7 +3,26 @@ import {
   pickAssetValue,
   playerAssetValue,
 } from "./draft-trade-valuation";
-import type { TradeAsset, TradePickAsset, TradeOffer } from "./draft-trade-types";
+import type {
+  CpuOfferPackageStyle,
+  TradeAsset,
+  TradeOffer,
+  TradePickAsset,
+} from "./draft-trade-types";
+
+const PACKAGE_STYLE_LABELS: Record<CpuOfferPackageStyle, string> = {
+  sequential: "Current-year focus",
+  staggered: "Spread picks",
+  future_lean: "Future picks",
+  sparse_current: "Light this year",
+};
+
+export function cpuOfferPackageStyleLabel(
+  style: CpuOfferPackageStyle | undefined,
+): string | null {
+  if (!style) return null;
+  return PACKAGE_STYLE_LABELS[style] ?? null;
+}
 
 /** Fallback when draft class year is unknown (lobby default). */
 export const DEFAULT_MOCK_DRAFT_CLASS_YEAR = 2027;
@@ -27,8 +46,7 @@ export function draftCalendarYear(
 /**
  * Future trade picks — user-facing copy:
  * - Always calendar year (never "next year" / "in 2y").
- * - yearsOut >= 1: calendar year + round (never "next year"); include `≈#overall`.
- * - yearsOut >= 2: same — required in GM copy so multi-year picks are unambiguous.
+ * - yearsOut >= 1: calendar year + round (never "next year").
  */
 export function formatTradePickAsset(
   asset: TradePickAsset,
@@ -39,7 +57,7 @@ export function formatTradePickAsset(
     return `R${asset.round} #${asset.overall}`;
   }
   const year = draftCalendarYear(yearsOut, draftClassYear);
-  return `${year} R${asset.round} (≈#${asset.overall})`;
+  return `${year} R${asset.round}`;
 }
 
 export function formatTradeAsset(

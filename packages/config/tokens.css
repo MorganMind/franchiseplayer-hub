@@ -1,10 +1,14 @@
 :root {
-  --fp-bg: #080807;
-  --fp-page-bg: #050504;
-  --fp-panel: #0d0d0c;
-  --fp-panel-2: #121210;
-  --fp-panel-3: #17150f;
-  --fp-panel-elevated: #121211;
+  color-scheme: dark;
+  --fp-site-header-h: 62px;
+  --fp-site-footer-h: 48px;
+  --fp-bg: #030302;
+  --fp-page-bg: #020201;
+  --fp-panel: #070706;
+  --fp-panel-2: #0a0a09;
+  --fp-panel-3: #0e0d0a;
+  --fp-panel-elevated: #090908;
+  --fp-panel-hover: #0c0c0a;
   --fp-line: rgba(255, 255, 255, 0.08);
   --fp-line-2: rgba(255, 255, 255, 0.13);
   --fp-gold: #c9a84c;
@@ -18,9 +22,132 @@
   --fp-txt-dim: #9a978f;
   --fp-txt-muted: #9a968e;
   --fp-txt-faint: #66635c;
-  --fp-border: #1f1f1c;
+  --fp-border: #161614;
+  --fp-border-accent: #3a3320;
   --fp-border-gold: rgba(201, 168, 76, 0.3);
   --fp-grad-gold: linear-gradient(180deg, #f5e7b8, #c9a84c);
+  --fp-chrome-bg: rgba(3, 3, 2, 0.94);
+  --fp-chrome-menu-bg: rgba(5, 5, 4, 0.98);
+  --fp-nav-hover-bg: var(--fp-panel-2);
+  --fp-nav-active-bg: #15130d;
+  --fp-hero-gradient: linear-gradient(135deg, #131209 0%, #0c0b08 55%);
+  --fp-hero-side-gradient: linear-gradient(160deg, #17140b, #0e0c07);
+  --fp-card-gradient: linear-gradient(160deg, #131209, #0c0b08 60%);
+  --fp-card-gradient-alt: linear-gradient(145deg, #1a1812, #0c0b08);
+  --fp-card-gradient-soft: linear-gradient(160deg, #121009, #0c0b08);
+  --fp-card-gradient-muted: linear-gradient(160deg, #110f09, #0b0a07);
+  --fp-card-gradient-tile: linear-gradient(135deg, #1d1808, #0e0c07);
+  --fp-select-panel-gradient: linear-gradient(
+    165deg,
+    #15130d 0%,
+    #0a0906 48%,
+    #080807 100%
+  );
+  --fp-surface-deep: #0a0906;
+  --fp-surface-inset: #120f08;
+  --fp-stat-bg: var(--fp-panel-hover);
+  --fp-field-bg: var(--fp-panel-hover);
+  --fp-field-line: rgba(255, 255, 255, 0.025);
+  --fp-asset-row-bg: #161614;
+  --fp-value-bar-bg: #10100e;
+  --fp-value-give-bg: #1c1c19;
+  --fp-counter-bg: #0e0e0c;
+  --fp-overlay-scrim: rgba(7, 6, 5, 0.72);
+  --fp-stripe-overlay: rgba(255, 255, 255, 0.02);
+  --fp-gold-spotlight: rgba(201, 168, 76, 0.14);
+  --fp-on-gold: #120e04;
+  --fp-on-accent: #080807;
+  --fp-scrim: rgba(0, 0, 0, 0.45);
+  --fp-shadow-menu: 0 18px 40px rgba(0, 0, 0, 0.45);
+  --fp-shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --fp-switch-track-off: #1a1a18;
+  --fp-switch-track-on: #4a4230;
+  --fp-switch-thumb: linear-gradient(180deg, #3a3530 0%, #252220 100%);
+  --fp-switch-icon-active: #f5e7b8;
+  --fp-switch-icon-active-on: #f5e7b8;
+  --fp-switch-icon-idle: #8a8680;
+  --fp-switch-track-border: rgba(255, 255, 255, 0.14);
+  --fp-modal-bg: linear-gradient(165deg, #131210 0%, #0c0b09 100%);
+  --fp-backdrop: rgba(4, 4, 3, 0.72);
+  --fp-close-bg: rgba(255, 255, 255, 0.04);
+  --fp-close-bg-hover: rgba(255, 255, 255, 0.08);
+  --fp-shimmer-a: rgba(255, 255, 255, 0.03);
+  --fp-shimmer-b: rgba(255, 255, 255, 0.07);
   --font-inter: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --fp-bg: #fafafa;
+  --fp-page-bg: #fdfdfd;
+  --fp-panel: #ffffff;
+  --fp-panel-2: #f7f7f7;
+  --fp-panel-3: #f4f4f5;
+  --fp-panel-elevated: #ffffff;
+  --fp-panel-hover: #f0f0f2;
+  --fp-line: rgba(24, 24, 27, 0.08);
+  --fp-line-2: rgba(24, 24, 27, 0.12);
+  --fp-gold: #c2a15c;
+  --fp-gold-bright: #9a7b3c;
+  --fp-gold-tint: #e8dcc4;
+  --fp-gold-pale: #6b5a32;
+  --fp-gold-muted: #9a8458;
+  --fp-gold-bronze: #7a6a48;
+  --fp-bronze-rgb: 122, 106, 72;
+  --fp-txt: #18181b;
+  --fp-txt-dim: #52525b;
+  --fp-txt-muted: #71717a;
+  --fp-txt-faint: #a1a1aa;
+  --fp-border: #e4e4e7;
+  --fp-border-accent: #e8dcc4;
+  --fp-border-gold: rgba(194, 161, 92, 0.45);
+  --fp-grad-gold: linear-gradient(180deg, #f5f0e4, #c2a15c);
+  --fp-chrome-bg: rgba(255, 255, 255, 0.92);
+  --fp-chrome-menu-bg: rgba(255, 255, 255, 0.98);
+  --fp-nav-hover-bg: #f4f4f5;
+  --fp-nav-active-bg: #ececec;
+  --fp-hero-gradient: linear-gradient(135deg, #ffffff 0%, #f4f4f5 55%);
+  --fp-hero-side-gradient: linear-gradient(160deg, #f5f0e4, #fafafa);
+  --fp-card-gradient: linear-gradient(160deg, #ffffff, #f4f4f5 60%);
+  --fp-card-gradient-alt: linear-gradient(145deg, #ffffff, #f0f0f2);
+  --fp-card-gradient-soft: linear-gradient(160deg, #fafafa, #f4f4f5);
+  --fp-card-gradient-muted: linear-gradient(160deg, #f7f7f7, #efefef);
+  --fp-card-gradient-tile: linear-gradient(135deg, #ffffff, #f4f4f5);
+  --fp-select-panel-gradient: linear-gradient(
+    165deg,
+    #ffffff 0%,
+    #f7f7f7 48%,
+    #f4f4f5 100%
+  );
+  --fp-surface-deep: #f4f4f5;
+  --fp-surface-inset: #ececec;
+  --fp-stat-bg: #ffffff;
+  --fp-field-bg: #f7f7f7;
+  --fp-field-line: rgba(24, 24, 27, 0.06);
+  --fp-asset-row-bg: #f7f7f7;
+  --fp-value-bar-bg: #f4f4f5;
+  --fp-value-give-bg: #e4e4e7;
+  --fp-counter-bg: #fafafa;
+  --fp-overlay-scrim: rgba(255, 255, 255, 0.55);
+  --fp-stripe-overlay: rgba(24, 24, 27, 0.03);
+  --fp-gold-spotlight: rgba(194, 161, 92, 0.1);
+  --fp-on-gold: #141414;
+  --fp-on-accent: #ffffff;
+  --fp-scrim: rgba(0, 0, 0, 0.25);
+  --fp-shadow-menu: 0 18px 40px rgba(24, 24, 27, 0.12);
+  --fp-shadow-popover: 0 12px 28px rgba(24, 24, 27, 0.1);
+  --fp-switch-track-off: #d4d4d8;
+  --fp-switch-track-on: #e8dcc4;
+  --fp-switch-thumb: linear-gradient(180deg, #4a4540 0%, #2e2a26 100%);
+  --fp-switch-icon-active: #5c4f2e;
+  --fp-switch-icon-active-on: #f7f2e6;
+  --fp-switch-icon-idle: #52525b;
+  --fp-switch-track-border: rgba(24, 24, 27, 0.14);
+  --fp-modal-bg: linear-gradient(165deg, #ffffff 0%, #f7f7f7 100%);
+  --fp-backdrop: rgba(24, 24, 27, 0.4);
+  --fp-close-bg: rgba(0, 0, 0, 0.05);
+  --fp-close-bg-hover: rgba(0, 0, 0, 0.09);
+  --fp-shimmer-a: rgba(0, 0, 0, 0.04);
+  --fp-shimmer-b: rgba(0, 0, 0, 0.08);
 }

@@ -69,8 +69,11 @@ function consensusTalentFromRank(rank: number | null | undefined): number {
   return Math.round(Math.max(48, Math.min(99, score)) * 10) / 10;
 }
 
-function pureTalentScore(p: BpaSortable): number {
-  const board = consensusTalentFromRank(p.consensusRank);
+function pureTalentScore(
+  p: BpaSortable,
+  boardRank?: number | null,
+): number {
+  const board = consensusTalentFromRank(boardRank ?? p.consensusRank);
   if (p.fvProjected != null) {
     return Math.round((p.fvProjected * 0.45 + board * 0.55) * 10) / 10;
   }
@@ -83,26 +86,36 @@ export function bpaNeedReachForRound(round: number): number {
   return Math.round(5 + ((r - 1) * (30 - 5)) / 5);
 }
 
-export function buildBpaTalentOrder(available: BpaSortable[]): {
+export type BpaRankOptions = {
+  /** CPU board rank (e.g. sim consensus slide); defaults to `consensusRank`. */
+  rankFor?: (p: BpaSortable) => number | null | undefined;
+};
+
+export function buildBpaTalentOrder(
+  available: BpaSortable[],
+  options?: BpaRankOptions,
+): {
   rankBySlug: Map<string, number>;
   topTalent: number;
   /** Consensus rank of the best talent still available (null if unknown). */
   topConsensusRank: number | null;
 } {
+  const rankFor = options?.rankFor ?? ((p) => p.consensusRank);
   const sorted = [...available].sort((a, b) => {
-    const d = pureTalentScore(b) - pureTalentScore(a);
+    const d =
+      pureTalentScore(b, rankFor(b)) - pureTalentScore(a, rankFor(a));
     if (d !== 0) return d;
-    const ra = a.consensusRank ?? 9_999;
-    const rb = b.consensusRank ?? 9_999;
+    const ra = rankFor(a) ?? 9_999;
+    const rb = rankFor(b) ?? 9_999;
     if (ra !== rb) return ra - rb;
     return a.fullName.localeCompare(b.fullName);
   });
   const rankBySlug = new Map(sorted.map((p, i) => [p.slug, i]));
   const top = sorted[0];
-  const topRank = top?.consensusRank;
+  const topRank = top ? rankFor(top) : null;
   return {
     rankBySlug,
-    topTalent: top ? pureTalentScore(top) : 0,
+    topTalent: top ? pureTalentScore(top, rankFor(top)) : 0,
     topConsensusRank:
       topRank != null && topRank > 0 ? Math.round(topRank) : null,
   };

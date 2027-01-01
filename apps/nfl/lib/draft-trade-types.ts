@@ -2,6 +2,18 @@ import type { DraftChartId } from "./draft-charts";
 
 export type CpuTradeFrequency = "off" | "real" | "freq";
 
+/** CPU move-up package shapes ({@link buildCpuGivePackageForTarget}). */
+export type CpuOfferPackageStyle =
+  | "sequential"
+  | "staggered"
+  | "future_lean"
+  | "sparse_current";
+
+export type TradeCounterProposal = {
+  userGives: TradePickAsset[];
+  userGets: TradePickAsset[];
+};
+
 export type TradeOfferState =
   | "offered"
   | "countered"
@@ -54,6 +66,7 @@ export type TradeEngineSnapshot = {
   tone: GmTone;
   /** Engine-only flags (no LLM). */
   interesting?: boolean;
+  package_style?: CpuOfferPackageStyle;
 };
 
 export type TradeMessage = {
@@ -83,6 +96,8 @@ export type TradeOffer = {
   negotiation_round: number;
   thread: TradeMessage[];
   expires_at_pick_index?: number | null;
+  /** User-built offer in the trade panel (not a CPU opening package). */
+  initiatedBy?: "cpu" | "user";
 };
 
 export type TradeResolution =

@@ -11,6 +11,8 @@ export type ProspectSummary = {
   consensusRank?: number | null;
   boardSourceCount?: number | null;
   headshotUrl?: string | null;
+  heightIn?: number | null;
+  weightLb?: number | null;
 };
 
 export type PlayerDetail = {

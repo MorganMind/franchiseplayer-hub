@@ -5,15 +5,18 @@ import { useState } from "react";
 import type { TradeOffer, TradePickAsset } from "@/lib/draft-trade-types";
 import {
   isOfferActionableAtPick,
+  isUserProposalAwaitingGm,
   moverPickIndexForOffer,
 } from "@/lib/draft-trade-engine";
 import type { DraftPickSlot } from "@/lib/mock-draft-engine";
 import { DraftTradeCounter } from "./draft-trade-counter";
 import {
+  cpuOfferPackageStyleLabel,
   formatTradeAsset,
   resolveDraftClassYear,
   tradeSidesForUser,
 } from "@/lib/draft-trade-display";
+import type { TradeCounterProposal } from "@/lib/draft-trade-types";
 import type { MockTeam } from "@/lib/mock-draft-engine";
 import { DraftTradeSheet } from "./draft-trade-sheet";
 import styles from "./draft-trade-thread.module.css";
@@ -28,7 +31,9 @@ type Props = {
   draftOrder?: DraftPickSlot[];
   onAccept: () => void;
   onDecline: () => void;
-  onCounter?: (extraPicks: TradePickAsset[]) => void;
+  onCounter?: (payload: TradeCounterProposal) => void;
+  onRefreshPackage?: () => void;
+  onSendProposalToGm?: () => void;
 };
 
 function MonoLogo({
@@ -64,13 +69,15 @@ export function DraftTradeThread({
   onAccept,
   onDecline,
   onCounter,
+  onRefreshPackage,
+  onSendProposalToGm,
 }: Props) {
   const [counterOpen, setCounterOpen] = useState(false);
   if (!offer) {
     return (
       <div className={styles.empty}>
         Trade offers from other GMs will show up here when the sim is set to Realistic or
-        Frequent.
+        Heavy.
       </div>
     );
   }
@@ -119,15 +126,17 @@ export function DraftTradeThread({
     live && currentPickIndex < offer.target_pick_index;
   const actionable =
     live && isOfferActionableAtPick(offer, currentPickIndex) && !disabled;
+  const packageLabel = cpuOfferPackageStyleLabel(offer.engine.package_style);
+  const awaitingGm = isUserProposalAwaitingGm(offer);
 
   return (
     <div className={styles.thread}>
       <div className={styles.threadHd}>
         <MonoLogo abbr={fromTeam?.abbr ?? offer.from_team} logoUrl={fromTeam?.logoUrl} />
-        <span>{fromTeam?.name ?? offer.from_team}</span>
-        {actionable ? (
-          <span className={styles.badge}>Your pick — respond</span>
-        ) : pending ? (
+        <span className={styles.threadTeam}>
+          {fromTeam?.name ?? offer.from_team}
+        </span>
+        {pending ? (
           <span className={styles.badgePending}>Pending</span>
         ) : null}
       </div>
@@ -137,6 +146,22 @@ export function DraftTradeThread({
         fromTeam={fromTeam}
         availableSlugs={availableSlugs}
       />
+      {actionable && onRefreshPackage && offer.initiatedBy !== "user" ? (
+        <div className={styles.packageRow}>
+          {packageLabel ? (
+            <span className={styles.packageTag}>{packageLabel}</span>
+          ) : null}
+          <button
+            type="button"
+            className={styles.refreshPkg}
+            onClick={onRefreshPackage}
+          >
+            Another package
+          </button>
+        </div>
+      ) : packageLabel ? (
+        <span className={styles.packageTagStatic}>{packageLabel}</span>
+      ) : null}
       <div className={styles.msgLabel}>GM message</div>
       <div className={styles.messages}>
         {offer.thread.map((m) => (
@@ -148,34 +173,59 @@ export function DraftTradeThread({
           </div>
         ))}
       </div>
-      {pending ? (
+      {awaitingGm ? (
+        <p className={styles.pendingNote}>
+          Your offer is ready. Send it to their GM to get a response — it stays on
+          your list until they accept, counter, or pass.
+        </p>
+      ) : pending ? (
         <p className={styles.pendingNote}>
           This offer locks in when you&apos;re on the clock. If their target is drafted
           before your pick, it&apos;ll drop automatically.
         </p>
+      ) : null}
+      {closed ? (
+        <p className={styles.pendingNote}>This offer is closed.</p>
+      ) : null}
+      {awaitingGm && onSendProposalToGm ? (
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.accept}
+            onClick={onSendProposalToGm}
+          >
+            Send to GM
+          </button>
+        </div>
       ) : null}
       {counterOpen && actionable && onCounter && draftOrder.length > 0 ? (
         <DraftTradeCounter
           offer={offer}
           order={draftOrder}
           fromPickIndex={moverPickIndexForOffer(offer, draftOrder)}
-          onSubmit={(extras) => {
-            onCounter(extras);
+          userPickIndex={offer.target_pick_index}
+          onSubmit={(payload) => {
+            onCounter(payload);
             setCounterOpen(false);
           }}
           onCancel={() => setCounterOpen(false)}
         />
       ) : null}
-      {actionable && !closed ? (
+      {actionable && !closed && !awaitingGm ? (
         <div className={styles.actions}>
-          <button type="button" className={styles.accept} onClick={onAccept}>
+          <button
+            type="button"
+            className={styles.accept}
+            onClick={onAccept}
+            disabled={counterOpen}
+          >
             Accept
           </button>
           <button
             type="button"
             className={styles.counter}
-            onClick={() => setCounterOpen((o) => !o)}
-            disabled={!onCounter}
+            onClick={() => setCounterOpen(true)}
+            disabled={!onCounter || counterOpen}
           >
             Counter
           </button>

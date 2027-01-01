@@ -1,7 +1,15 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import type { ProspectSummary } from "@/lib/types";
 import {
   DRAFT_SPEED_MS,
@@ -14,12 +22,23 @@ import {
 } from "@/lib/mock-draft-engine";
 import { positionGroupForPick } from "@/lib/mock-draft-positions";
 import { prefetchPlayerClient } from "@/lib/api";
+import { fetchTeamNflRosterClient } from "@/lib/api-client";
+import {
+  groupRosterByNeedGroup,
+  type TeamNflRosterPayload,
+} from "@/lib/team-nfl-roster";
+import {
+  RosterPositionTooltip,
+  type RosterTipAnchor,
+} from "./roster-position-tooltip";
 import { FpPlayerSilhouette } from "@fp/ui";
 import {
   formatPlayerName,
-  formatPlayerNameBrief,
 } from "@/lib/decode-html-entities";
+import { formatProspectFrameLine } from "@/lib/playerDisplay";
 import { PlayerPreviewModal } from "./player-preview-modal";
+import { DraftRecapModal } from "./draft-recap-modal";
+import { isCompensatoryPickSlot } from "@/lib/draft-pick-meta";
 import type { TradeOffer, TradePickAsset } from "@/lib/draft-trade-types";
 import {
   isOfferActionableAtPick,
@@ -30,40 +49,15 @@ import {
   DraftTradeSidebar,
   tradeRailCounts,
 } from "./draft-trade-sidebar";
+import {
+  DEF_FORMATION,
+  depthChartPickLabel,
+  depthChartSlotWideCaption,
+  formationSlotCaption,
+  OFF_FORMATION,
+  type FormationSlot,
+} from "@/lib/formation-layout";
 import styles from "./mock-draft-room.module.css";
-
-/** D-line: 4 men, `DL_GAP` between neighbors. O-line spans DL_ARM; steps `OL_STEP`; TE one step past RT. */
-const DL_GAP = 13;
-const DL_ARM = 1.5 * DL_GAP;
-const OL_STEP = (2 * DL_ARM) / 4;
-
-const OFF_FORMATION = [
-  { pos: "WR", nm: "WR1", x: 8, y: 60, need: "WR" },
-  { pos: "WR", nm: "WR3", x: 92, y: 68, need: "WR" },
-  { pos: "WR", nm: "WR2", x: 8 + OL_STEP, y: 68, need: "WR" },
-  { pos: "LT", nm: "LT", x: 50 - DL_ARM, y: 60, need: "OT" },
-  { pos: "LG", nm: "LG", x: 50 - DL_ARM + OL_STEP, y: 60, need: "IOL" },
-  { pos: "C", nm: "C", x: 50, y: 60, need: "IOL" },
-  { pos: "RG", nm: "RG", x: 50 + DL_ARM - OL_STEP, y: 60, need: "IOL" },
-  { pos: "RT", nm: "RT", x: 50 + DL_ARM, y: 60, need: "OT" },
-  { pos: "TE", nm: "TE", x: 50 + DL_ARM + OL_STEP, y: 60, need: "TE" },
-  { pos: "QB", nm: "QB", x: 50, y: 75, need: "QB" },
-  { pos: "RB", nm: "RB", x: 50, y: 89, need: "RB" },
-];
-
-const DEF_FORMATION = [
-  { pos: "S", nm: "S1", x: 38, y: 7, need: "S" },
-  { pos: "S", nm: "S2", x: 62, y: 7, need: "S" },
-  { pos: "CB", nm: "CB1", x: 8, y: 40, need: "CB" },
-  { pos: "CB", nm: "CB2", x: 92, y: 40, need: "CB" },
-  { pos: "LB", nm: "LB1", x: 28, y: 26, need: "LB" },
-  { pos: "LB", nm: "MLB", x: 50, y: 22, need: "LB" },
-  { pos: "LB", nm: "LB2", x: 72, y: 26, need: "LB" },
-  { pos: "EDGE", nm: "EDGE", x: 50 - DL_ARM, y: 41, need: "EDGE" },
-  { pos: "DT", nm: "IDL", x: 50 - 0.5 * DL_GAP, y: 41, need: "IDL" },
-  { pos: "DT", nm: "NT", x: 50 + 0.5 * DL_GAP, y: 41, need: "IDL" },
-  { pos: "EDGE", nm: "EDGE", x: 50 + DL_ARM, y: 41, need: "EDGE" },
-];
 
 const BOARD_FILTERS = [
   "All",
@@ -80,33 +74,118 @@ const BOARD_FILTERS = [
 
 type BoardFilter = (typeof BOARD_FILTERS)[number];
 
-/** Must match `.tl { width }` + `.timeline { gap }` in CSS. */
+/** Desktop defaults; mobile uses measured `.tl` width (see measureTimelineMetrics). */
 const TL_CARD_W = 166;
 const TL_GAP = 10;
 const TL_STEP = TL_CARD_W + TL_GAP;
-const TL_WINDOW = 32;
 
-function computeTlWindowStart(centerOverall: number, pickCap: number): number {
-  const size = Math.min(TL_WINDOW, Math.max(1, pickCap));
-  const before = Math.min(16, size - 1);
+type TlMetrics = { step: number; cardWidth: number; paddingLeft: number };
+
+function measureTimelineMetrics(host: HTMLDivElement): TlMetrics {
+  const card = host.querySelector<HTMLElement>("[data-tl-overall]");
+  const paddingLeft = parseFloat(getComputedStyle(host).paddingLeft) || 0;
+  if (!card) {
+    return { step: TL_STEP, cardWidth: TL_CARD_W, paddingLeft };
+  }
+  const cardWidth = card.getBoundingClientRect().width;
+  const gap =
+    parseFloat(getComputedStyle(host).columnGap) ||
+    parseFloat(getComputedStyle(host).gap) ||
+    TL_GAP;
+  return { step: Math.max(1, cardWidth + gap), cardWidth, paddingLeft };
+}
+const TL_WINDOW = 32;
+const TL_WINDOW_NARROW = 9;
+const TL_WINDOW_COMPACT = 11;
+
+function computeTlWindowStart(
+  centerOverall: number,
+  maxOverall: number,
+  windowSize = TL_WINDOW,
+  /** On narrow screens, keep the live pick nearer the leading edge so the strip advances each pick. */
+  leadBias = false,
+): number {
+  const cap = Math.max(1, maxOverall);
+  const size = Math.min(windowSize, cap);
+  const before = leadBias
+    ? Math.min(2, size - 1)
+    : Math.min(Math.floor((size - 1) / 2), size - 1);
   let start = centerOverall - before;
   if (start < 1) start = 1;
-  if (start + size - 1 > pickCap) start = Math.max(1, pickCap - size + 1);
+  if (start + size - 1 > cap) start = Math.max(1, cap - size + 1);
   return start;
 }
 
 function scrollTimelineToOverall(
   host: HTMLDivElement,
   overall: number,
+  metrics?: TlMetrics,
 ) {
+  const m = metrics ?? measureTimelineMetrics(host);
   const o = Math.max(1, overall);
-  const target = (o - 1) * TL_STEP - host.clientWidth / 2 + TL_CARD_W / 2;
+  const target =
+    m.paddingLeft +
+    (o - 1) * m.step -
+    host.clientWidth / 2 +
+    m.cardWidth / 2;
   const max = Math.max(0, host.scrollWidth - host.clientWidth);
   host.scrollLeft = Math.min(max, Math.max(0, target));
 }
 
 /** After manual timeline browse, resume tracking the live pick. */
-const TL_FOLLOW_IDLE_MS = 2200;
+const TL_FOLLOW_IDLE_MS = 10_000;
+
+function IconPause() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <rect x="6" y="5" width="4" height="14" rx="0.75" />
+      <rect x="14" y="5" width="4" height="14" rx="0.75" />
+    </svg>
+  );
+}
+
+function IconPlay() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M8 5.5v13l11-6.5-11-6.5z" />
+    </svg>
+  );
+}
+
+function IconRestart() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" aria-hidden>
+      <path d="M4 12a8 8 0 0 1 13.3-5.9" strokeLinecap="round" />
+      <path d="M17.3 6.1 20 8.2V4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M20 12a8 8 0 0 1-13.3 5.9" strokeLinecap="round" />
+      <path d="M6.7 17.9 4 15.8v4.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function IconStepForward() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M5 5.5v13l9-6.5-9-6.5zm11 0v13h2.5v-13H16z" />
+    </svg>
+  );
+}
+
+function IconRecap() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" aria-hidden>
+      <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconBack() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" aria-hidden>
+      <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 const FILTER_GROUP: Partial<Record<BoardFilter, string[]>> = {
   OL: ["OT", "IOL"],
@@ -139,7 +218,6 @@ function userNeedTags(team: MockTeam, max = 5): string[] {
     .map((n) => n.positionGroup);
 }
 
-type FormationSlot = (typeof OFF_FORMATION)[number];
 type RosterSide = "off" | "def" | "all";
 
 function fillFormationByPicks(
@@ -190,11 +268,16 @@ function MonoLogo({
   abbr,
   logoUrl,
   className,
+  plain,
 }: {
   abbr: string;
   logoUrl?: string | null;
   className?: string;
+  /** No tile border/background — for compact trade marks on timeline cards. */
+  plain?: boolean;
 }) {
+  const tile = plain ? "" : styles.monoTile;
+  const cn = [tile, className].filter(Boolean).join(" ");
   if (logoUrl) {
     return (
       <Image
@@ -202,12 +285,71 @@ function MonoLogo({
         alt=""
         width={44}
         height={44}
-        className={`${styles.monoTile} ${className ?? ""}`}
+        className={cn}
         unoptimized
       />
     );
   }
-  return <div className={`${styles.monoTile} ${className ?? ""}`}>{abbr}</div>;
+  return <div className={cn}>{abbr}</div>;
+}
+
+function TimelinePickTradeMark({
+  fromAbbr,
+  toAbbr,
+  teams,
+}: {
+  fromAbbr: string;
+  toAbbr: string;
+  teams: MockTeam[];
+}) {
+  const fromTeam = teams.find(
+    (t) => t.abbr.toUpperCase() === fromAbbr.toUpperCase(),
+  );
+  const toTeam = teams.find(
+    (t) => t.abbr.toUpperCase() === toAbbr.toUpperCase(),
+  );
+  return (
+    <div
+      className={styles.tlTradeMark}
+      title={`Pick traded from ${fromTeam?.name ?? fromAbbr} to ${toTeam?.name ?? toAbbr}`}
+      aria-label={`Pick traded from ${fromAbbr} to ${toAbbr}`}
+    >
+      <MonoLogo
+        abbr={fromAbbr}
+        logoUrl={fromTeam?.logoUrl}
+        className={styles.tlTradeLogo}
+        plain
+      />
+      <svg
+        className={styles.tlTradeArrows}
+        viewBox="0 0 18 12"
+        aria-hidden
+      >
+        <path
+          d="M1 3.5h10M8.5 1.5 11.5 3.5 8.5 5.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M17 8.5H7M9.5 6.5 6.5 8.5 9.5 10.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <MonoLogo
+        abbr={toAbbr}
+        logoUrl={toTeam?.logoUrl}
+        className={styles.tlTradeLogo}
+        plain
+      />
+    </div>
+  );
 }
 
 type Props = {
@@ -215,6 +357,8 @@ type Props = {
   prospects: ProspectSummary[];
   picks: MockPick[];
   activeOrder: DraftPickSlot[];
+  /** Initial order before trades — used for pick trade indicators on timeline cards. */
+  baseOrder: DraftPickSlot[];
   pickCap: number;
   teamCount: number;
   userTeamIds: Set<string>;
@@ -225,21 +369,38 @@ type Props = {
   availableSlugs?: Set<string>;
   hasUserTeams: boolean;
   speed: DraftSpeed;
+  instantForwarding?: boolean;
+  instantBursting?: boolean;
   paused: boolean;
   grade: number;
   onMakePick: (slug: string) => void;
   onSimToUser: () => void;
   onSimOne: () => void;
   onTogglePause: () => void;
+  onRestart: () => void;
   onReset: () => void;
   tradeOffers?: TradeOffer[];
+  completedTrades?: TradeOffer[];
   tradeUserTeam?: MockTeam | null;
   onAcceptTrade?: (offerId: string) => void;
   onDeclineTrade?: (offerId: string) => void;
-  onCounterTrade?: (offerId: string, extraPicks: TradePickAsset[]) => void;
+  onCounterTrade?: (
+    offerId: string,
+    payload: import("@/lib/draft-trade-types").TradeCounterProposal,
+  ) => void;
+  onRefreshTradePackage?: (offerId: string) => void;
+  onProposeTrade?: (
+    partnerAbbr: string,
+    payload: import("@/lib/draft-trade-types").TradeCounterProposal,
+  ) => void;
+  onSendProposalToGm?: (offerId: string) => void;
   onRequestShopPick?: (pickIndex: number) => void;
   onRequestTradeForPick?: (targetPickIndex: number) => void;
+  isPickShopBlocked?: (pickIndex: number) => boolean;
   tradesEnabled?: boolean;
+  draftClassYear?: number;
+  onShareDraft?: () => void;
+  shareDraftBusy?: boolean;
 };
 
 export function MockDraftRoom({
@@ -247,6 +408,7 @@ export function MockDraftRoom({
   prospects,
   picks,
   activeOrder,
+  baseOrder,
   pickCap,
   teamCount,
   userTeamIds,
@@ -257,21 +419,32 @@ export function MockDraftRoom({
   availableSlugs,
   hasUserTeams,
   speed,
+  instantForwarding = false,
+  instantBursting = false,
   paused,
   grade,
   onMakePick,
   onSimToUser,
   onSimOne,
   onTogglePause,
+  onRestart,
   onReset,
   tradeOffers = [],
+  completedTrades = [],
   tradeUserTeam = null,
   onAcceptTrade,
   onDeclineTrade,
   onCounterTrade,
+  onRefreshTradePackage,
+  onProposeTrade,
+  onSendProposalToGm,
   onRequestShopPick,
   onRequestTradeForPick,
+  isPickShopBlocked,
   tradesEnabled = false,
+  draftClassYear,
+  onShareDraft,
+  shareDraftBusy = false,
 }: Props) {
   const [side, setSide] = useState<RosterSide>("all");
   const [posFilter, setPosFilter] = useState<BoardFilter>("All");
@@ -281,37 +454,90 @@ export function MockDraftRoom({
   const [tradeLabel, setTradeLabel] = useState<string | null>(null);
   const [tradeSidebarOpen, setTradeSidebarOpen] = useState(false);
   const [mobileTrayOpen, setMobileTrayOpen] = useState(false);
+  const [recapOpen, setRecapOpen] = useState(false);
+  const [tlManualBrowse, setTlManualBrowse] = useState(false);
+  const [tlCarouselExpanded, setTlCarouselExpanded] = useState(true);
+  const [tlNarrowViewport, setTlNarrowViewport] = useState(false);
+  const [tlFrozenCenter, setTlFrozenCenter] = useState<number | null>(null);
   const tradeSidebarManualRef = useRef(false);
   const timelineRef = useRef<HTMLDivElement>(null);
   const tlScrollLockRef = useRef(false);
+  const tlStepRef = useRef(TL_STEP);
+  const [tlStep, setTlStep] = useState(TL_STEP);
   const tlFollowLiveRef = useRef(true);
   const tlInteractingRef = useRef(false);
   const tlIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pickCapRef = useRef(pickCap);
   const doneRef = useRef(done);
-  const [tlWindowStart, setTlWindowStart] = useState(() =>
-    computeTlWindowStart(
-      done ? pickCap : Math.min(pickCap, picks.length + 1),
-      pickCap,
-    ),
-  );
+  const [tlWindowStart, setTlWindowStart] = useState(() => {
+    const maxO =
+      pickCap > 0
+        ? (activeOrder[pickCap - 1]?.overall ?? pickCap)
+        : 1;
+    const center = done
+      ? maxO
+      : Math.min(maxO, picks.length > 0 ? picks[picks.length - 1]!.overall : 1);
+    return computeTlWindowStart(center, maxO);
+  });
 
-  const userTeam = useMemo(() => {
+  const multiUserTeams = userTeamIds.size > 1;
+
+  const displayTeam = useMemo(() => {
+    if (onClock && userTeamIds.has(onClock.id)) return onClock;
     for (const t of teams) {
       if (userTeamIds.has(t.id)) return t;
     }
     return null;
-  }, [teams, userTeamIds]);
+  }, [onClock, teams, userTeamIds]);
 
   const prospectBySlug = useMemo(
     () => new Map(prospects.map((p) => [p.slug, p])),
     [prospects],
   );
 
+  const lastSlotOverall = useMemo(() => {
+    if (pickCap <= 0) return 1;
+    return activeOrder[pickCap - 1]?.overall ?? pickCap;
+  }, [activeOrder, pickCap]);
+
   const pickIndex = picks.length;
   const displayIdx = pickDisplayIndex(pickIndex, pickCap, done);
   const currentNums = pickNumbersAt(displayIdx, activeOrder, teamCount);
   const pickNo = done ? currentNums.overall : pickNumbersAt(pickIndex, activeOrder, teamCount).overall;
+  const timelineTrackOverall = pickNo;
+  const instantSimBusy = instantForwarding || instantBursting;
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 1080px)");
+    const sync = () => setTlNarrowViewport(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    if (instantSimBusy) {
+      setTlFrozenCenter((prev) => prev ?? pickNo);
+      setTlCarouselExpanded(false);
+      return;
+    }
+    setTlFrozenCenter(null);
+    const id = window.setTimeout(() => setTlCarouselExpanded(true), 50);
+    return () => window.clearTimeout(id);
+  }, [instantSimBusy, pickNo]);
+
+  const tlCenterOverall = tlFrozenCenter ?? timelineTrackOverall;
+  const tlExpandedWindow = tlNarrowViewport ? TL_WINDOW_NARROW : TL_WINDOW;
+  const tlRenderWindow = tlCarouselExpanded ? tlExpandedWindow : TL_WINDOW_COMPACT;
+  const tlLeadBias = tlNarrowViewport && !tlManualBrowse && tlCarouselExpanded;
+  const effectiveTlStart = tlManualBrowse
+    ? tlWindowStart
+    : computeTlWindowStart(
+        tlCenterOverall,
+        lastSlotOverall,
+        tlRenderWindow,
+        tlLeadBias,
+      );
 
   const clockTeam = useMemo(() => {
     if (!done) return onClock;
@@ -338,38 +564,45 @@ export function MockDraftRoom({
     speed !== "manual" &&
     speed !== "instant";
 
-  const [cpuPickSecondsLeft, setCpuPickSecondsLeft] = useState<number | null>(
-    null,
-  );
+  const [cpuPickTimeLeft, setCpuPickTimeLeft] = useState<{
+    ratio: number;
+    seconds: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!showCpuPickTimer) {
-      setCpuPickSecondsLeft(null);
+      setCpuPickTimeLeft(null);
       return;
     }
     const ms = DRAFT_SPEED_MS[speed];
     if (ms == null || ms <= 0) {
-      setCpuPickSecondsLeft(null);
+      setCpuPickTimeLeft(null);
       return;
     }
     const deadline = Date.now() + ms;
     const tick = () => {
-      setCpuPickSecondsLeft(
-        Math.max(0, Math.ceil((deadline - Date.now()) / 1000)),
-      );
+      const left = Math.max(0, deadline - Date.now());
+      setCpuPickTimeLeft({
+        ratio: left / ms,
+        seconds: Math.max(0, Math.ceil(left / 1000)),
+      });
     };
     tick();
-    const id = window.setInterval(tick, 200);
+    const id = window.setInterval(tick, 50);
     return () => window.clearInterval(id);
   }, [pickIndex, paused, showCpuPickTimer, speed]);
   const pickNoRef = useRef(pickNo);
   pickNoRef.current = pickNo;
   pickCapRef.current = pickCap;
   doneRef.current = done;
+  const instantSimBusyRef = useRef(instantSimBusy);
+  instantSimBusyRef.current = instantSimBusy;
+  const tlCarouselExpandedRef = useRef(tlCarouselExpanded);
+  tlCarouselExpandedRef.current = tlCarouselExpanded;
 
   const userNeeds = useMemo(
-    () => (userTeam ? userNeedTags(userTeam) : []),
-    [userTeam],
+    () => (displayTeam ? userNeedTags(displayTeam) : []),
+    [displayTeam],
   );
 
   const nextUserOverall = useMemo(() => {
@@ -401,14 +634,60 @@ export function MockDraftRoom({
     [picks, userTeamIds],
   );
 
+  const rosterPicks = useMemo(() => {
+    if (!multiUserTeams || !displayTeam) return userPicks;
+    return picks.filter((p) => p.teamId === displayTeam.id);
+  }, [displayTeam, multiUserTeams, picks, userPicks]);
+
   const filledOff = useMemo(
-    () => fillFormationByPicks(OFF_FORMATION, userPicks, prospectBySlug),
-    [prospectBySlug, userPicks],
+    () => fillFormationByPicks(OFF_FORMATION, rosterPicks, prospectBySlug),
+    [prospectBySlug, rosterPicks],
   );
   const filledDef = useMemo(
-    () => fillFormationByPicks(DEF_FORMATION, userPicks, prospectBySlug),
-    [prospectBySlug, userPicks],
+    () => fillFormationByPicks(DEF_FORMATION, rosterPicks, prospectBySlug),
+    [prospectBySlug, rosterPicks],
   );
+
+  const [rosterTip, setRosterTip] = useState<RosterTipAnchor | null>(null);
+  const [nflRoster, setNflRoster] = useState<TeamNflRosterPayload | null>(null);
+  const [nflRosterLoading, setNflRosterLoading] = useState(false);
+
+  useEffect(() => {
+    if (!displayTeam?.abbr) {
+      setNflRoster(null);
+      setNflRosterLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setNflRosterLoading(true);
+    void fetchTeamNflRosterClient(displayTeam.abbr, {
+      draftYear: draftClassYear,
+    }).then((data) => {
+      if (cancelled) return;
+      setNflRoster(data);
+      setNflRosterLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [displayTeam?.abbr, draftClassYear]);
+
+  const rosterByGroup = useMemo(
+    () => groupRosterByNeedGroup(nflRoster?.players ?? []),
+    [nflRoster],
+  );
+
+  const showRosterTip = useCallback((need: string, el: HTMLElement) => {
+    setRosterTip({ positionGroup: need, rect: el.getBoundingClientRect() });
+  }, []);
+
+  const hideRosterTip = useCallback(() => setRosterTip(null), []);
+
+  const openPlayerPreview = useCallback((slug: string) => {
+    prefetchPlayerClient(slug);
+    setPreviewSlug(slug);
+    setMobileTrayOpen(false);
+  }, []);
 
   const renderFormationMarkers = (
     formation: FormationSlot[],
@@ -418,42 +697,101 @@ export function MockDraftRoom({
     formation.map((p, i) => {
       const rookie = filled[i];
       const need = !rookie && userNeeds.includes(p.need);
-      const label = rookie
-        ? formatPlayerNameBrief(rookie.fullName)
-        : p.nm;
-      const po = rookie ? rookie.position : p.pos;
+      const safetySlot = p.nm === "FS" || p.nm === "SS";
+      const slotLabel = rookie ? formationSlotCaption(p.nm) : null;
+      const wideCaption = depthChartSlotWideCaption(p);
+
+      const rosterHover = {
+        onMouseEnter: (e: MouseEvent<HTMLDivElement>) =>
+          showRosterTip(p.need, e.currentTarget),
+        onMouseLeave: hideRosterTip,
+      };
+
+      if (!rookie) {
+        return (
+          <div
+            key={`${keyPrefix}-${p.nm}-${i}`}
+            className={`${styles.pl} ${styles.plRosterHover} ${need ? styles.plNeed : ""} ${safetySlot ? styles.plSafetyDown : ""}`}
+            style={{ left: `${p.x}%`, top: `${p.y}%` }}
+            {...rosterHover}
+          >
+            <div className={styles.plBubbleCol}>
+              <div className={styles.plPh}>{p.pos}</div>
+            </div>
+          </div>
+        );
+      }
+
       return (
         <div
           key={`${keyPrefix}-${p.nm}-${i}`}
-          className={`${styles.pl} ${need ? styles.plNeed : ""} ${rookie ? styles.plRookie : ""}`}
+          className={`${styles.pl} ${styles.plRosterHover} ${need ? styles.plNeed : ""} ${styles.plRookie} ${wideCaption ? styles.plWideCaption : ""} ${safetySlot ? styles.plSafetyDown : ""}`}
           style={{ left: `${p.x}%`, top: `${p.y}%` }}
+          {...rosterHover}
         >
-          {rookie ? <span className={styles.tagNew}>PICK</span> : null}
-          {rookie ? (
+          <button
+            type="button"
+            className={styles.plBubbleCol}
+            aria-label={`Scout ${formatPlayerName(rookie.fullName)}`}
+            onClick={() => openPlayerPreview(rookie.slug)}
+          >
+            <span className={styles.tagNew}>PICK</span>
             <FormationSlotPhoto headshotUrl={rookie.headshotUrl} />
-          ) : (
-            <div className={styles.plPh}>{p.pos}</div>
-          )}
-          <div className={styles.plPo}>{po}</div>
-          <div className={styles.plNm}>{label}</div>
+          </button>
+          <div className={styles.plCaptionCol}>
+            <div className={styles.plNm}>
+              {depthChartPickLabel(p, rookie.fullName)}
+            </div>
+            {slotLabel ? <div className={styles.plPo}>{slotLabel}</div> : null}
+          </div>
         </div>
       );
     });
 
   const takenNeedGroups = useMemo(() => {
-    return userPicks.map((p) => {
+    return rosterPicks.map((p) => {
       const pl = prospectBySlug.get(p.slug);
       if (!pl) return "";
       return positionGroupForPick(pl.position, pl.positionGroup);
     });
-  }, [prospectBySlug, userPicks]);
+  }, [prospectBySlug, rosterPicks]);
 
   useEffect(() => {
     if (!isUserPick) setSelectedSlug(null);
   }, [isUserPick, pickIndex]);
 
-  const tlWindowSize = Math.min(TL_WINDOW, Math.max(1, pickCap));
-  const tlWindowEnd = Math.min(pickCap, tlWindowStart + tlWindowSize - 1);
+  const tlWindowSize = Math.min(tlRenderWindow, Math.max(1, lastSlotOverall));
+  const tlWindowSizeRef = useRef(tlWindowSize);
+  tlWindowSizeRef.current = tlWindowSize;
+  const tlUseLiteCards = !tlCarouselExpanded;
+  const tlWindowEnd = Math.min(
+    lastSlotOverall,
+    effectiveTlStart + tlWindowSize - 1,
+  );
+
+  useLayoutEffect(() => {
+    const host = timelineRef.current;
+    if (!host) return;
+    const measure = () => {
+      const m = measureTimelineMetrics(host);
+      if (Math.abs(m.step - tlStepRef.current) > 0.5) {
+        tlStepRef.current = m.step;
+        setTlStep(m.step);
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(host);
+    return () => ro.disconnect();
+  }, [effectiveTlStart, tlWindowEnd, tlCarouselExpanded, pickIndex]);
+
+  useLayoutEffect(() => {
+    if (pickIndex !== 0 || done) return;
+    const host = timelineRef.current;
+    if (!host) return;
+    host.scrollLeft = 0;
+    host.style.scrollBehavior = "auto";
+  }, [done, pickIndex]);
 
   const overallToPickIndex = useMemo(() => {
     const m = new Map<number, number>();
@@ -461,51 +799,84 @@ export function MockDraftRoom({
     return m;
   }, [activeOrder]);
 
+  const timelineSimActive =
+    !done && !paused && speed !== "manual" && !isUserPick && !hasUserTeams;
+  const showInstantForwardOverlay =
+    instantSimBusy && hasUserTeams && !done && !paused;
+
   const animateTimelineToOverall = useCallback((overall: number, smooth: boolean) => {
     const host = timelineRef.current;
     if (!host) return;
     tlScrollLockRef.current = true;
     if (smooth) host.style.scrollBehavior = "smooth";
     scrollTimelineToOverall(host, overall);
+    const releaseMs = smooth ? 520 : 80;
     window.setTimeout(() => {
       host.style.scrollBehavior = "";
       tlScrollLockRef.current = false;
-    }, smooth ? 520 : 0);
+    }, releaseMs);
   }, []);
 
-  const followLivePick = useCallback((overall: number) => {
-    const cap = pickCapRef.current;
-    setTlWindowStart(computeTlWindowStart(overall, cap));
-  }, []);
-
-  const timelineTrackOverall = pickNo;
+  const lastOverallRef = useRef(lastSlotOverall);
+  lastOverallRef.current = lastSlotOverall;
 
   const scheduleTimelineFollowResume = useCallback(() => {
     if (tlIdleTimerRef.current) clearTimeout(tlIdleTimerRef.current);
     tlIdleTimerRef.current = setTimeout(() => {
       tlInteractingRef.current = false;
       tlFollowLiveRef.current = true;
-      followLivePick(pickNoRef.current);
+      setTlManualBrowse(false);
     }, TL_FOLLOW_IDLE_MS);
-  }, [followLivePick]);
+  }, []);
 
   useEffect(() => {
-    if (!tlFollowLiveRef.current || tlInteractingRef.current) return;
-    followLivePick(timelineTrackOverall);
-  }, [timelineTrackOverall, pickCap, followLivePick]);
+    if (!done || pickCap < 1) return;
+    tlFollowLiveRef.current = true;
+    tlInteractingRef.current = false;
+    setTlManualBrowse(false);
+    const last = lastSlotOverall;
+    setTlWindowStart(computeTlWindowStart(last, last));
+    const id = requestAnimationFrame(() => animateTimelineToOverall(last, true));
+    return () => cancelAnimationFrame(id);
+  }, [done, pickCap, lastSlotOverall, animateTimelineToOverall]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (instantSimBusy || tlManualBrowse || done) return;
     if (!tlFollowLiveRef.current || tlInteractingRef.current) return;
+    const host = timelineRef.current;
+    if (!host) return;
+
     const overall = timelineTrackOverall;
-    if (overall < tlWindowStart || overall > tlWindowEnd) return;
-    const smooth = pickIndex > 0;
-    requestAnimationFrame(() => animateTimelineToOverall(overall, smooth));
+    const smooth =
+      !tlNarrowViewport && speed !== "instant" && speed !== "fast" && pickIndex > 0;
+
+    const run = () => {
+      tlScrollLockRef.current = true;
+      if (smooth) host.style.scrollBehavior = "smooth";
+      const metrics = measureTimelineMetrics(host);
+      scrollTimelineToOverall(host, overall, metrics);
+      const releaseMs = smooth ? 520 : 48;
+      window.setTimeout(() => {
+        host.style.scrollBehavior = "";
+        tlScrollLockRef.current = false;
+      }, releaseMs);
+    };
+
+    run();
+    const retryId = requestAnimationFrame(run);
+    return () => cancelAnimationFrame(retryId);
   }, [
-    animateTimelineToOverall,
+    done,
+    instantSimBusy,
+    isUserPick,
     pickIndex,
+    speed,
+    tlManualBrowse,
     timelineTrackOverall,
-    tlWindowEnd,
-    tlWindowStart,
+    effectiveTlStart,
+    tlCarouselExpanded,
+    tlNarrowViewport,
+    tlStep,
   ]);
 
   useEffect(() => {
@@ -515,36 +886,50 @@ export function MockDraftRoom({
     const pauseFollow = () => {
       tlInteractingRef.current = true;
       tlFollowLiveRef.current = false;
+      setTlManualBrowse(true);
       if (tlIdleTimerRef.current) clearTimeout(tlIdleTimerRef.current);
     };
 
     const onScroll = () => {
-      if (tlScrollLockRef.current) return;
+      if (
+        tlScrollLockRef.current ||
+        instantSimBusyRef.current ||
+        !tlCarouselExpandedRef.current
+      ) {
+        return;
+      }
       if (!tlInteractingRef.current) pauseFollow();
       scheduleTimelineFollowResume();
 
+      const step = tlStepRef.current;
+      const pad = parseFloat(getComputedStyle(host).paddingLeft) || 0;
       const sl = host.scrollLeft;
-      const firstOverall = Math.max(1, Math.floor(sl / TL_STEP) + 1);
+      const inner = Math.max(0, sl - pad);
+      const firstOverall = Math.max(1, Math.floor(inner / step) + 1);
+      const maxO = lastOverallRef.current;
       const lastOverall = Math.min(
-        pickCap,
-        Math.ceil((sl + host.clientWidth) / TL_STEP),
+        maxO,
+        Math.ceil((inner + host.clientWidth) / step),
       );
+      const windowSize = tlWindowSizeRef.current;
 
       setTlWindowStart((start) => {
-        const end = Math.min(pickCap, start + tlWindowSize - 1);
+        const end = Math.min(maxO, start + windowSize - 1);
         let next = start;
         if (firstOverall < start + 4 && start > 1) {
-          next = computeTlWindowStart(Math.max(1, firstOverall + 8), pickCap);
-        } else if (lastOverall > end - 4 && end < pickCap) {
-          next = computeTlWindowStart(Math.min(pickCap, lastOverall - 8), pickCap);
+          next = computeTlWindowStart(Math.max(1, firstOverall + 8), maxO);
+        } else if (lastOverall > end - 4 && end < maxO) {
+          next = computeTlWindowStart(Math.min(maxO, lastOverall - 8), maxO);
         }
         if (next === start) return start;
 
         tlScrollLockRef.current = true;
         const delta = start - next;
         requestAnimationFrame(() => {
-          host.scrollLeft = sl + delta * TL_STEP;
-          tlScrollLockRef.current = false;
+          host.scrollLeft = sl + delta * step;
+          window.setTimeout(() => {
+            tlScrollLockRef.current = false;
+          }, 80);
         });
         return next;
       });
@@ -580,8 +965,8 @@ export function MockDraftRoom({
     return teams.find((t) => t.abbr.toUpperCase() === slot.teamAbbr.toUpperCase());
   };
 
-  const pickByOverall = (overall: number) =>
-    picks.find((p) => p.overall === overall);
+  const pickAtSlotIndex = (index: number): MockPick | undefined =>
+    index >= 0 && index < picks.length ? picks[index] : undefined;
 
   const findUserPickBefore = (targetIdx: number): number | null => {
     for (let i = picks.length; i < targetIdx; i++) {
@@ -596,6 +981,11 @@ export function MockDraftRoom({
     setMobileTrayOpen(false);
     setTradeSidebarOpen(true);
   }, []);
+
+  const handleSimToUser = useCallback(() => {
+    setMobileTrayOpen(false);
+    onSimToUser();
+  }, [onSimToUser]);
 
   useEffect(() => {
     if (!mobileTrayOpen) return;
@@ -645,7 +1035,6 @@ export function MockDraftRoom({
   useEffect(() => {
     const n = actionableTradeOffers.length;
     if (n > prevActionableCountRef.current) {
-      tradeSidebarManualRef.current = false;
       setTradeSidebarOpen(true);
     }
     prevActionableCountRef.current = n;
@@ -679,7 +1068,13 @@ export function MockDraftRoom({
 
   const handleTrade = () => {
     openTradeSidebarManually();
-    if (hasUserTeams && tradesEnabled && isUserPick && !done) {
+    if (
+      hasUserTeams &&
+      tradesEnabled &&
+      isUserPick &&
+      !done &&
+      !(isPickShopBlocked?.(picks.length) ?? false)
+    ) {
       onRequestShopPick?.(picks.length);
       return;
     }
@@ -713,6 +1108,28 @@ export function MockDraftRoom({
               ? `You made ${userPicks.length} picks · class avg ${grade.toFixed(1)} FP`
               : "CPU-only sim finished."}
           </p>
+          <div className={styles.btnrow} style={{ marginTop: 12 }}>
+            <button
+              type="button"
+              className={styles.draftCta}
+              onClick={() => setRecapOpen(true)}
+            >
+              Draft recap
+            </button>
+            {onShareDraft ? (
+              <button
+                type="button"
+                className={styles.draftCta}
+                disabled={shareDraftBusy}
+                onClick={() => void onShareDraft()}
+              >
+                {shareDraftBusy ? "Saving…" : "Share"}
+              </button>
+            ) : null}
+            <button type="button" className={styles.scoutBtn} onClick={onRestart}>
+              Restart
+            </button>
+          </div>
         </div>
       );
     }
@@ -736,19 +1153,31 @@ export function MockDraftRoom({
     }
 
     if (!isUserPick && onClock) {
+      const noUserPicksLeft = nextUserOverall == null;
+      const picksAway =
+        nextUserOverall != null ? Math.max(0, nextUserOverall - pickNo) : null;
       return (
         <div className={`${styles.action} ${styles.actionWait}`}>
           <div className={`${styles.aRow} ${styles.aRowCenter}`}>
             <div>
-              <div className={styles.miniL}>{onClock.name} on the clock</div>
-              <p style={{ fontSize: 13, color: "var(--fp-txt-muted)" }}>
-                Your next pick is{" "}
-                <b style={{ color: "var(--fp-gold-pale)" }}>#{nextUserOverall ?? "—"}</b>
-                {nextUserOverall != null ? ` — ${nextUserOverall - pickNo} away.` : "."}
+              <p className={styles.nextPickLine}>
+                {noUserPicksLeft ? (
+                  <>
+                    You&apos;re finished in this draft. Fast-forward through the
+                    remaining picks to <b>#{lastSlotOverall}</b>.
+                  </>
+                ) : (
+                  <>
+                    Your next pick is <b>#{nextUserOverall}</b>
+                    {picksAway != null && picksAway > 0
+                      ? ` — ${picksAway} pick${picksAway === 1 ? "" : "s"} away.`
+                      : " — up next."}
+                  </>
+                )}
               </p>
             </div>
-            <button type="button" className={styles.simbtn} onClick={onSimToUser}>
-              Sim to my pick →
+            <button type="button" className={styles.simbtn} onClick={handleSimToUser}>
+              {noUserPicksLeft ? "Sim to end of draft →" : "Sim to my pick →"}
             </button>
           </div>
         </div>
@@ -760,7 +1189,8 @@ export function MockDraftRoom({
         <div className={styles.action}>
           <div className={styles.miniL}>You&apos;re on the clock · pick #{pickNo}</div>
           <p style={{ color: "var(--fp-txt-muted)", fontSize: 13 }}>
-            Pick a player from the board — or click a name to preview value here.
+            Tap a name on the board to scout them, or select a player here to see
+            value before you draft.
           </p>
         </div>
       );
@@ -790,6 +1220,9 @@ export function MockDraftRoom({
                 {selected.position}
                 {selected.school ? ` · ${selected.school}` : ""}
               </small>
+              <small className={styles.selpMeas}>
+                {formatProspectFrameLine(selected)}
+              </small>
             </div>
           </div>
           <div className={styles.valbar}>
@@ -806,11 +1239,19 @@ export function MockDraftRoom({
             </span>
           </div>
           <div className={styles.btnrow}>
-            <button type="button" className={styles.draftCta} onClick={draftSelected}>
-              Draft {lastName}
+            <button
+              type="button"
+              className={styles.scoutBtn}
+              onClick={() => openPlayerPreview(selected.slug)}
+            >
+              <ProspectScoutIcon />
+              Scout
             </button>
             <button type="button" className={styles.tradeBtn} onClick={handleTrade}>
               {tradeLabel ?? "Trade down"}
+            </button>
+            <button type="button" className={styles.draftCta} onClick={draftSelected}>
+              Draft {lastName}
             </button>
           </div>
         </div>
@@ -818,22 +1259,93 @@ export function MockDraftRoom({
     );
   };
 
-  const draftControlButtons = (
+  const cpuPickTimer =
+    showCpuPickTimer && cpuPickTimeLeft != null ? (
+      <CpuPickTimerRing
+        ratio={cpuPickTimeLeft.ratio}
+        seconds={cpuPickTimeLeft.seconds}
+      />
+    ) : null;
+
+  const draftControlButtons = done ? (
     <>
-      {speed !== "manual" && !done ? (
-        <button type="button" className={styles.utilBtn} onClick={onTogglePause}>
-          {paused ? "Resume" : "Pause"}
-        </button>
-      ) : null}
-      {!done && !isUserPick ? (
-        <button type="button" className={styles.utilBtn} onClick={onSimOne}>
-          Sim one
-        </button>
-      ) : null}
-      <button type="button" className={styles.utilBtn} onClick={onReset}>
-        Back to lobby
+      <button
+        type="button"
+        className={`${styles.utilBtn} ${styles.utilBtnPrimary}`}
+        onClick={() => setRecapOpen(true)}
+        aria-label="Draft recap"
+        title="Draft recap"
+      >
+        <IconRecap />
+        <span className={styles.utilBtnLabel}>Draft recap</span>
+      </button>
+      <button
+        type="button"
+        className={styles.utilBtn}
+        onClick={onRestart}
+        aria-label="Restart draft"
+        title="Start a new draft with the same teams, rounds, speed, and trade settings"
+      >
+        <IconRestart />
+        <span className={styles.utilBtnLabel}>Restart</span>
       </button>
     </>
+  ) : (
+    <>
+      {speed !== "manual" ? (
+        <button
+          type="button"
+          className={styles.utilBtn}
+          onClick={onTogglePause}
+          aria-label={paused ? "Resume draft" : "Pause draft"}
+          title={paused ? "Resume" : "Pause"}
+        >
+          {paused ? <IconPlay /> : <IconPause />}
+          <span className={styles.utilBtnLabel}>{paused ? "Resume" : "Pause"}</span>
+        </button>
+      ) : null}
+      {!isUserPick ? (
+        <button
+          type="button"
+          className={styles.utilBtn}
+          onClick={onSimOne}
+          aria-label="Sim one pick"
+          title="Sim one pick"
+        >
+          <IconStepForward />
+          <span className={styles.utilBtnLabel}>Sim one</span>
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className={styles.utilBtn}
+        onClick={onRestart}
+        aria-label="Restart draft"
+        title="Start a new draft with the same teams, rounds, speed, and trade settings"
+      >
+        <IconRestart />
+        <span className={styles.utilBtnLabel}>Restart</span>
+      </button>
+      {picks.length === 0 ? (
+        <button
+          type="button"
+          className={styles.utilBtn}
+          onClick={onReset}
+          aria-label="Back to lobby"
+          title="Back to lobby"
+        >
+          <IconBack />
+          <span className={styles.utilBtnLabel}>Back to lobby</span>
+        </button>
+      ) : null}
+    </>
+  );
+
+  const draftControlsWithTimer = (
+    <div className={styles.clockUtilRow}>
+      {draftControlButtons}
+      {cpuPickTimer}
+    </div>
   );
 
   return (
@@ -845,39 +1357,33 @@ export function MockDraftRoom({
     <div
       className={`${styles.wrap} ${mobileTrayOpen ? styles.teamTrayOpen : ""}`}
     >
-      <div className={styles.status}>
+      <div
+        className={`${styles.status} ${timelineSimActive ? styles.statusCpuSim : ""} ${done ? styles.statusComplete : ""}`}
+      >
         <div className={`${styles.clock} ${isUserPick && !done ? styles.clockYou : ""}`}>
-          <div className={styles.clockHead}>
-            {!done ? (
-              <div className={styles.clockLbl}>
-                <span className={styles.pulse} />
-                <span>{isUserPick ? "Your pick" : "On the clock"}</span>
-                {showCpuPickTimer && cpuPickSecondsLeft != null ? (
-                  <span className={styles.clockTimerInline}>
-                    {cpuPickSecondsLeft}s
+          {!done ? (
+            <div className={styles.clockLbl}>
+              <span className={styles.pulse} />
+              <span>{isUserPick ? "Your pick" : "On the clock"}</span>
+            </div>
+          ) : (
+            <div className={styles.clockLbl}>
+              <span>Draft complete</span>
+            </div>
+          )}
+          {!done && onClock && onClockNeeds.length > 0 ? (
+            <div className={styles.clockNeedsSlot}>
+              <div className={styles.clockNeeds}>
+                {onClockNeeds.map((n) => (
+                  <span key={n} className={styles.nd}>
+                    {n}
                   </span>
-                ) : null}
-              </div>
-            ) : (
-              <div className={styles.clockLbl}>
-                <span>Draft complete</span>
-              </div>
-            )}
-            <div className={styles.clockHeadTrail}>
-              {!done && onClock && onClockNeeds.length > 0 ? (
-                <div className={styles.clockNeeds}>
-                  {onClockNeeds.map((n) => (
-                    <span key={n} className={styles.nd}>
-                      {n}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-              <div className={`${styles.clockUtil} ${styles.clockUtilMobile}`}>
-                {draftControlButtons}
+                ))}
               </div>
             </div>
-          </div>
+          ) : (
+            <div className={styles.clockNeedsSlot} aria-hidden />
+          )}
           <div className={styles.teamRow}>
             <MonoLogo
               abbr={clockTeam?.abbr ?? "—"}
@@ -891,25 +1397,46 @@ export function MockDraftRoom({
               </div>
             </div>
           </div>
-          <div className={`${styles.clockUtil} ${styles.clockUtilDesktop}`}>
-            {draftControlButtons}
+          <div className={styles.clockUtilSlot}>
+            <div className={styles.clockUtil}>{draftControlsWithTimer}</div>
           </div>
         </div>
-        <div className={styles.timeline} ref={timelineRef}>
-          {tlWindowStart > 1 ? (
+        <div
+          className={`${styles.timelineWrap} ${showInstantForwardOverlay ? styles.timelineWrapForwarding : ""}`}
+        >
+          {showInstantForwardOverlay ? (
+            <div className={styles.timelineForwardOverlay} aria-live="polite">
+              <span className={styles.timelineForwardLabel}>
+                Simulating to your pick…
+              </span>
+            </div>
+          ) : null}
+        <div
+          className={`${styles.timeline} ${timelineSimActive ? styles.timelineCpuSim : ""}`}
+          ref={timelineRef}
+        >
+          {effectiveTlStart > 1 ? (
             <div
               className={styles.timelineSpacer}
-              style={{ width: (tlWindowStart - 1) * TL_STEP }}
+              style={{ width: (effectiveTlStart - 1) * tlStep }}
               aria-hidden
             />
           ) : null}
-          {Array.from({ length: tlWindowEnd - tlWindowStart + 1 }, (_, i) => {
-            const overall = tlWindowStart + i;
-            const idx = overallToPickIndex.get(overall) ?? overall - 1;
-            const team = teamAtPickIndex(idx);
-            const drafted = pickByOverall(overall);
+          {Array.from({ length: tlWindowEnd - effectiveTlStart + 1 }, (_, i) => {
+            const overall = effectiveTlStart + i;
+            const idx = overallToPickIndex.get(overall);
+            if (idx === undefined) return null;
+            const drafted = pickAtSlotIndex(idx);
+            const team = drafted
+              ? teams.find((t) => t.id === drafted.teamId) ?? teamAtPickIndex(idx)
+              : teamAtPickIndex(idx);
             const nums = pickNumbersAt(idx, activeOrder, teamCount);
-            const isNow = overall === pickNo && !done;
+            const origAbbr = baseOrder[idx]?.teamAbbr;
+            const curAbbr = activeOrder[idx]?.teamAbbr;
+            const pickTraded =
+              Boolean(origAbbr && curAbbr) &&
+              origAbbr!.toUpperCase() !== curAbbr!.toUpperCase();
+            const isNow = idx === pickIndex && !done;
             const isMine = team != null && userTeamIds.has(team.id);
             const isUserTurn = isMine && isNow;
             const isUserNext =
@@ -919,12 +1446,18 @@ export function MockDraftRoom({
               nextUserOverall != null &&
               overall === nextUserOverall;
             const needs = team ? topNeedTags(team) : [];
+            const isMrIrrelevant = idx === pickCap - 1;
+            const isCompPick =
+              drafted?.compensatory ??
+              activeOrder[idx]?.compensatory ??
+              isCompensatoryPickSlot(nums.pick);
             const cls = [
               styles.tl,
               drafted ? styles.tlDone : "",
               isNow ? styles.tlNow : "",
               isUserTurn ? styles.tlMine : "",
               isUserNext ? styles.tlMyNext : "",
+              drafted && isMrIrrelevant ? styles.tlMrIrrelevant : "",
             ]
               .filter(Boolean)
               .join(" ");
@@ -932,10 +1465,54 @@ export function MockDraftRoom({
             if (drafted) {
               const pl = prospectBySlug.get(drafted.slug);
               const playerName = formatPlayerName(pl?.fullName ?? drafted.name);
+              if (tlUseLiteCards && !isNow && !isUserNext) {
+                return (
+                  <div
+                    key={overall}
+                    className={`${cls} ${styles.tlLite}`}
+                    data-tl-overall={overall}
+                  >
+                    <div className={styles.tlPk}>
+                      #{overall} · R{nums.round}
+                      {isCompPick ? (
+                        <span
+                          className={`${styles.compPickBadge} ${styles.tlPkComp}`}
+                          title="Compensatory selection"
+                        >
+                          Comp
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className={styles.uHead}>
+                      <MonoLogo
+                        abbr={team?.abbr ?? drafted.teamAbbr}
+                        logoUrl={team?.logoUrl}
+                        className={styles.tlLogoSm}
+                      />
+                      <span className={styles.tName}>{playerName}</span>
+                    </div>
+                  </div>
+                );
+              }
               return (
-                <div key={overall} className={cls}>
+                <div key={overall} className={cls} data-tl-overall={overall}>
+                  {pickTraded && origAbbr && curAbbr ? (
+                    <TimelinePickTradeMark
+                      fromAbbr={origAbbr}
+                      toAbbr={curAbbr}
+                      teams={teams}
+                    />
+                  ) : null}
                   <div className={styles.tlPk}>
                     #{overall} · R{nums.round}
+                    {isCompPick ? (
+                      <span
+                        className={`${styles.compPickBadge} ${styles.tlPkComp}`}
+                        title="Compensatory selection"
+                      >
+                        Comp
+                      </span>
+                    ) : null}
                   </div>
                   <div className={styles.uHead}>
                     <MonoLogo
@@ -946,7 +1523,16 @@ export function MockDraftRoom({
                     <span className={styles.tName}>{team?.name ?? drafted.teamAbbr}</span>
                   </div>
                   <div className={styles.pickPlayer}>
-                    <TimelinePickPhoto headshotUrl={pl?.headshotUrl} />
+                    <div className={styles.pickPhotoWrap}>
+                      <TimelinePickPhoto headshotUrl={pl?.headshotUrl} />
+                      {isMrIrrelevant ? (
+                        <span
+                          className={`${styles.mrIrrelevantBadge} ${styles.mrIrrelevantBadgeOnPhoto}`}
+                        >
+                          Mr. Irrelevant
+                        </span>
+                      ) : null}
+                    </div>
                     <div className={styles.pickMeta}>
                       <div className={styles.pickName}>{playerName}</div>
                       <div className={styles.pickSub}>
@@ -966,15 +1552,16 @@ export function MockDraftRoom({
               );
             }
 
-            const lbl = isUserNext ? " · your next pick" : "";
             const showTlClock = isNow && !done;
+            const shopBlocked = isPickShopBlocked?.(idx) ?? false;
 
             const showTradeAway =
               tradesEnabled &&
               hasUserTeams &&
               !done &&
               isMine &&
-              idx >= picks.length;
+              idx >= picks.length &&
+              !shopBlocked;
             const userFromIdx = findUserPickBefore(idx);
             const showTradeFor =
               tradesEnabled &&
@@ -985,10 +1572,28 @@ export function MockDraftRoom({
               idx > userFromIdx;
 
             return (
-              <div key={overall} className={`${cls} ${styles.tlUpcoming}`}>
+              <div
+                key={overall}
+                className={`${cls} ${styles.tlUpcoming}`}
+                data-tl-overall={overall}
+              >
+                {pickTraded && origAbbr && curAbbr ? (
+                  <TimelinePickTradeMark
+                    fromAbbr={origAbbr}
+                    toAbbr={curAbbr}
+                    teams={teams}
+                  />
+                ) : null}
                 <div className={styles.tlPk}>
                   #{overall} · R{nums.round}
-                  {lbl}
+                  {isCompPick ? (
+                    <span
+                      className={`${styles.compPickBadge} ${styles.tlPkComp}`}
+                      title="Compensatory selection"
+                    >
+                      Comp
+                    </span>
+                  ) : null}
                 </div>
                 <div className={styles.uHead}>
                   <MonoLogo
@@ -1018,14 +1623,20 @@ export function MockDraftRoom({
                         >
                           {isMine ? "You're up" : "On the clock"}
                         </span>
-                        {!isMine && cpuPickSecondsLeft != null ? (
-                          <span className={styles.tlClockTimer}>
-                            {cpuPickSecondsLeft}s
-                          </span>
+                        {!isMine && cpuPickTimeLeft != null ? (
+                          <CpuPickTimerRing
+                            ratio={cpuPickTimeLeft.ratio}
+                            seconds={cpuPickTimeLeft.seconds}
+                            size={22}
+                            className={styles.tlClockRing}
+                          />
                         ) : null}
                       </div>
                     ) : null}
                   </div>
+                  {isUserNext ? (
+                    <div className={styles.tlYourNextFoot}>Your next pick</div>
+                  ) : null}
                   <div className={styles.pickMeta} aria-hidden />
                 </div>
                 {showTradeAway || showTradeFor ? (
@@ -1052,31 +1663,48 @@ export function MockDraftRoom({
               </div>
             );
           })}
-          {tlWindowEnd < pickCap ? (
+          {tlWindowEnd < lastSlotOverall ? (
             <div
               className={styles.timelineSpacer}
-              style={{ width: (pickCap - tlWindowEnd) * TL_STEP }}
+              style={{ width: (lastSlotOverall - tlWindowEnd) * tlStep }}
               aria-hidden
             />
           ) : null}
         </div>
-        {hasUserTeams && !tradeSidebarOpen ? (
-          <DraftTradeRail
-            readyCount={tradeCounts.ready}
-            pendingCount={tradeCounts.pending}
-            onOpen={openTradeSidebarManually}
-          />
+        {hasUserTeams && !done && !tradeSidebarOpen ? (
+          <div className={styles.tradeFabHost}>
+            <DraftTradeRail
+              readyCount={tradeCounts.ready}
+              pendingCount={tradeCounts.pending}
+              onOpen={openTradeSidebarManually}
+              slotClassName={styles.tradeFabSlot}
+              tabClassName={[
+                styles.tradeFabBtn,
+                tradeCounts.ready + tradeCounts.pending > 0
+                  ? styles.tradeFabBtnLive
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            />
+          </div>
         ) : null}
+        </div>
       </div>
 
       <div className={styles.grid}>
         <div className={styles.team}>
-          {hasUserTeams && userTeam ? (
+          {hasUserTeams && displayTeam ? (
             <>
               <div className={`${styles.card} ${styles.cField}`}>
                 <div className={styles.cardHd}>
                   <span className={styles.dot} />
-                  <h3>Your roster</h3>
+                  <h3>
+                    Your roster
+                    {multiUserTeams ? (
+                      <span className={styles.rosterTeamTag}>{displayTeam.abbr}</span>
+                    ) : null}
+                  </h3>
                   <div className={styles.sideSeg}>
                     <button
                       type="button"
@@ -1110,6 +1738,17 @@ export function MockDraftRoom({
                     ? renderFormationMarkers(DEF_FORMATION, filledDef, "def")
                     : null}
                 </div>
+                <RosterPositionTooltip
+                  anchor={rosterTip}
+                  players={
+                    rosterTip
+                      ? (rosterByGroup.get(rosterTip.positionGroup) ?? [])
+                      : []
+                  }
+                  teamAbbr={displayTeam.abbr}
+                  rosterSeasonYear={nflRoster?.seasonYear}
+                  loading={nflRosterLoading}
+                />
                 <div className={styles.dcleg}>
                   <span>
                     <span className={styles.dclegR1} />
@@ -1138,8 +1777,16 @@ export function MockDraftRoom({
                         const rank = pl?.consensusRank;
                         const val = valueAtPick(d.overall, rank);
                         return (
-                          <div key={d.overall} className={styles.pkrow}>
+                          <button
+                            key={d.overall}
+                            type="button"
+                            className={styles.pkrow}
+                            onClick={() => openPlayerPreview(d.slug)}
+                          >
                             <div className={styles.pkRd}>
+                              {multiUserTeams ? (
+                                <span className={styles.pkTeam}>{d.teamAbbr}</span>
+                              ) : null}
                               R{d.round} #{d.overall}
                             </div>
                             <div className={styles.pkNm}>
@@ -1151,7 +1798,7 @@ export function MockDraftRoom({
                             >
                               {val == null ? "—" : val >= 0 ? `+${val}` : `${val}`}
                             </div>
-                          </div>
+                          </button>
                         );
                       })
                     )}
@@ -1191,16 +1838,13 @@ export function MockDraftRoom({
           ) : (
             <>
               <div className={`${styles.card} ${styles.cActionSpan}`}>{renderAction()}</div>
-              <div className={`${styles.card} ${styles.cField}`}>
-              <div className={styles.cardHd}>
-                <span className={styles.dot} />
-                <h3>War room</h3>
-              </div>
-              <div className={styles.empty} style={{ padding: 24 }}>
-                Watching the board — select your team before the draft to see your roster, picks,
-                and needs here.
-              </div>
-            </div>
+              <CpuDraftResultsPanel
+                picks={picks}
+                pickCap={pickCap}
+                teams={teams}
+                prospectBySlug={prospectBySlug}
+                done={done}
+              />
             </>
           )}
         </div>
@@ -1240,7 +1884,7 @@ export function MockDraftRoom({
               <div className={styles.empty}>No players match.</div>
             ) : (
               filteredBoard.map((p) => {
-                const fit = userTeam ? prospectFillsNeed(p, userNeeds) : false;
+                const fit = displayTeam ? prospectFillsNeed(p, userNeeds) : false;
                 const sel = selectedSlug === p.slug;
                 return (
                   <BoardRow
@@ -1250,9 +1894,10 @@ export function MockDraftRoom({
                     fit={fit}
                     disabled={done || (hasUserTeams && !isUserPick)}
                     onSelect={() => {
+                      openPlayerPreview(p.slug);
                       if (isUserPick && !done) setSelectedSlug(p.slug);
                     }}
-                    onView={() => setPreviewSlug(p.slug)}
+                    onView={() => openPlayerPreview(p.slug)}
                     onDraft={() => draftPlayer(p.slug)}
                   />
                 );
@@ -1283,6 +1928,7 @@ export function MockDraftRoom({
           <span className={styles.mobileTrayHint}>Your pick</span>
         ) : null}
       </div>
+    </div>
 
       {previewSlug ? (
         <PlayerPreviewModal
@@ -1292,7 +1938,20 @@ export function MockDraftRoom({
           onClose={() => setPreviewSlug(null)}
         />
       ) : null}
-    </div>
+      <DraftRecapModal
+        open={recapOpen}
+        onClose={() => setRecapOpen(false)}
+        picks={picks}
+        baseOrder={baseOrder}
+        activeOrder={activeOrder}
+        teams={teams}
+        prospectBySlug={prospectBySlug}
+        tradeOffers={tradeOffers}
+        completedTrades={completedTrades}
+        draftClassYear={draftClassYear}
+        onShare={onShareDraft}
+        shareBusy={shareDraftBusy}
+      />
       <DraftTradeSidebar
         open={tradeSidebarOpen}
         onOpenChange={setTradeSidebarOpenFromUI}
@@ -1306,7 +1965,13 @@ export function MockDraftRoom({
         draftOrder={activeOrder}
         onAccept={(id) => onAcceptTrade?.(id)}
         onDecline={(id) => onDeclineTrade?.(id)}
-        onCounter={(id, extras) => onCounterTrade?.(id, extras)}
+        onCounter={(id, payload) => onCounterTrade?.(id, payload)}
+        onRefreshPackage={(id) => onRefreshTradePackage?.(id)}
+        onPropose={onProposeTrade}
+        onSendProposalToGm={onSendProposalToGm}
+        tradesEnabled={tradesEnabled}
+        userTeamIds={userTeamIds}
+        draftClassYear={draftClassYear}
       />
     </div>
   );
@@ -1391,8 +2056,101 @@ function TimelinePickPhoto({ headshotUrl }: { headshotUrl?: string | null }) {
       className={styles.pickPhoto}
       imgClassName={styles.pickPhotoImg}
       displayWidth={142}
-      displayHeight={72}
+      displayHeight={100}
     />
+  );
+}
+
+function CpuDraftResultsPanel({
+  picks,
+  pickCap,
+  teams,
+  prospectBySlug,
+  done,
+}: {
+  picks: MockPick[];
+  pickCap: number;
+  teams: MockTeam[];
+  prospectBySlug: Map<string, ProspectSummary>;
+  done: boolean;
+}) {
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || picks.length === 0) return;
+    el.scrollTop = el.scrollHeight;
+  }, [picks.length]);
+
+  return (
+    <div className={`${styles.card} ${styles.cpuResultsCard}`}>
+      <div className={styles.cardHd}>
+        <span className={styles.dot} />
+        <h3>Draft results</h3>
+        <span className={styles.cpuResultsCount}>
+          {picks.length}
+          {pickCap > 0 ? ` / ${pickCap}` : ""}
+        </span>
+      </div>
+      <div className={styles.cpuResultsList} ref={listRef}>
+        {picks.length === 0 ? (
+          <div className={styles.empty}>
+            Picks will appear here as the sim runs.
+          </div>
+        ) : (
+          picks.map((pick, idx) => {
+            const team =
+              teams.find((t) => t.id === pick.teamId) ??
+              teams.find(
+                (t) => t.abbr.toUpperCase() === pick.teamAbbr.toUpperCase(),
+              );
+            const pl = prospectBySlug.get(pick.slug);
+            const isLast = idx === pickCap - 1 && done;
+            return (
+              <div
+                key={`${pick.overall}-${pick.slug}`}
+                className={`${styles.cpuResultRow} ${isLast ? styles.cpuResultRowLast : ""}`}
+              >
+                <div className={styles.cpuResultPick}>
+                  <span className={styles.cpuResultOverall}>#{pick.overall}</span>
+                  <span className={styles.cpuResultRound}>
+                    R{pick.round}
+                    {pick.compensatory ? (
+                      <span
+                        className={styles.compPickBadge}
+                        title="Compensatory selection"
+                      >
+                        {" "}
+                        Comp
+                      </span>
+                    ) : null}
+                  </span>
+                </div>
+                <MonoLogo
+                  abbr={team?.abbr ?? pick.teamAbbr}
+                  logoUrl={team?.logoUrl}
+                  className={styles.cpuResultLogo}
+                />
+                <div className={styles.cpuResultMain}>
+                  <div className={styles.cpuResultName}>
+                    {formatPlayerName(pl?.fullName ?? pick.name)}
+                    {isLast ? (
+                      <span className={styles.mrIrrelevantBadge}>
+                        Mr. Irrelevant
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className={styles.cpuResultSub}>
+                    {team?.name ?? pick.teamAbbr}
+                    {pl?.position ? ` · ${pl.position}` : ""}
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -1439,46 +2197,118 @@ function BoardRow({
         <div className={styles.prowSub}>
           <span className={styles.prowPos}>{p.position}</span>
           {p.school ? ` · ${p.school}` : ""}
+          <span className={styles.prowMetaMob}>
+            <span className={styles.prowFpMob}>FP {fpScore(p)}</span>
+            {fit ? <span className={styles.npMob}>NEED</span> : null}
+          </span>
         </div>
       </div>
-      <div className={styles.prowRt}>
-        <div className={styles.prowCon}>
-          FP {fpScore(p)}
+      <div className={styles.prowActions}>
+        <div className={styles.prowRt}>
+          <div className={styles.prowCon}>
+            FP {fpScore(p)}
+          </div>
+          {fit ? <span className={styles.np}>NEED</span> : null}
         </div>
-        {fit ? <span className={styles.np}>NEED</span> : null}
+        <button
+          type="button"
+          className={styles.prowView}
+          aria-label={`Scout ${formatPlayerName(p.fullName)}`}
+          onMouseEnter={() => prefetchPlayerClient(p.slug)}
+          onFocus={() => prefetchPlayerClient(p.slug)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onView();
+          }}
+        >
+          <ProspectScoutIcon />
+        </button>
+        <button
+          type="button"
+          className={styles.prowDb}
+          disabled={disabled}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDraft();
+          }}
+        >
+          Draft
+        </button>
       </div>
-      <button
-        type="button"
-        className={styles.prowView}
-        aria-label={`View ${formatPlayerName(p.fullName)}`}
-        onMouseEnter={() => prefetchPlayerClient(p.slug)}
-        onFocus={() => prefetchPlayerClient(p.slug)}
-        onClick={(e) => {
-          e.stopPropagation();
-          onView();
-        }}
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
-          <path
-            d="M12 11v5M12 8h.01"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </svg>
-      </button>
-      <button
-        type="button"
-        className={styles.prowDb}
-        disabled={disabled}
-        onClick={(e) => {
-          e.stopPropagation();
-          onDraft();
-        }}
-      >
-        Draft
-      </button>
     </div>
+  );
+}
+
+function ProspectScoutIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <rect
+        x="9"
+        y="3"
+        width="6"
+        height="4"
+        rx="1"
+        stroke="currentColor"
+        strokeWidth="1.75"
+      />
+      <path
+        d="M9 12h6M9 16h4"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+const CPU_TIMER_RING_STROKE = 3;
+
+function CpuPickTimerRing({
+  ratio,
+  seconds,
+  size = 28,
+  className,
+}: {
+  ratio: number;
+  seconds: number;
+  size?: number;
+  className?: string;
+}) {
+  const clamped = Math.min(1, Math.max(0, ratio));
+  const r = (size - CPU_TIMER_RING_STROKE) / 2;
+  const circumference = 2 * Math.PI * r;
+  const offset = circumference * (1 - clamped);
+  const c = size / 2;
+
+  return (
+    <span
+      className={`${styles.clockTimerRing}${className ? ` ${className}` : ""}`}
+      role="timer"
+      aria-label={`Next pick in ${seconds} seconds`}
+    >
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
+        <circle
+          className={styles.clockTimerRingTrack}
+          cx={c}
+          cy={c}
+          r={r}
+        />
+        <circle
+          className={styles.clockTimerRingFill}
+          cx={c}
+          cy={c}
+          r={r}
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          transform={`rotate(-90 ${c} ${c})`}
+        />
+      </svg>
+    </span>
   );
 }

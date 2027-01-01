@@ -2,6 +2,7 @@ import type { HistoricalPlayerSummary } from "./historical";
 import type { PlayerDetail, ProspectSummary } from "./types";
 import { dedupeProspects } from "./dedupe-prospects";
 import { sampleBoard, samplePlayer } from "./sample";
+import type { UserMockDraftAdpResponse } from "./user-mock-draft-adp";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_FP_API_URL?.replace(/\/$/, "") ??
@@ -11,6 +12,22 @@ async function fetchJson<T>(path: string): Promise<T | null> {
   try {
     const res = await fetch(`${API_BASE}${path}`, {
       next: { revalidate: 60 },
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { data?: T };
+    return (body.data ?? body) as T;
+  } catch {
+    return null;
+  }
+}
+
+async function postJson<T>(path: string, payload: unknown): Promise<T | null> {
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      keepalive: true,
     });
     if (!res.ok) return null;
     const body = (await res.json()) as { data?: T };
@@ -45,6 +62,7 @@ export type DraftOrderPick = {
 export async function getProspects(): Promise<ProspectSummary[]> {
   const remote = await fetchJson<ProspectSummary[]>("/nfl/prospects?sort=board");
   if (remote?.length) return dedupeProspects(remote);
+  if (process.env.FP_NFL_FIREBASE_EXPORT === "1") return [];
   return sampleBoard();
 }
 
@@ -73,6 +91,9 @@ export async function getPlayersDirectoryFeatured(): Promise<PlayersDirectoryFea
       topProspects: dedupeProspects(remote.topProspects),
       eliteAlumni: remote.eliteAlumni ?? [],
     };
+  }
+  if (process.env.FP_NFL_FIREBASE_EXPORT === "1") {
+    return { topProspects: [], eliteAlumni: [] };
   }
   const board = await getProspects();
   return { topProspects: board.slice(0, 15), eliteAlumni: [] };
@@ -191,4 +212,51 @@ export async function searchHistoricalPlayers(
 export async function resolvePlayerSlug(id: string): Promise<string | null> {
   const data = await fetchJson<{ slug: string }>(`/nfl/players/id/${id}`);
   return data?.slug ?? null;
+}
+
+/** Fire-and-forget: human mock-draft pick for decay-weighted user ADP. */
+export function recordUserMockDraftPick(payload: {
+  draftClassYear: number;
+  prospectSlug: string;
+  overallPick: number;
+}): void {
+  void postJson<{ recorded: boolean }>("/nfl/mock-draft/user-picks", {
+    draftClassYear: payload.draftClassYear,
+    prospectSlug: payload.prospectSlug,
+    overallPick: payload.overallPick,
+  });
+}
+
+export async function getUserMockDraftAdp(
+  draftYear: number,
+): Promise<UserMockDraftAdpResponse | null> {
+  return fetchJson<UserMockDraftAdpResponse>(
+    `/nfl/mock-draft/user-adp?draftYear=${draftYear}`,
+  );
+}
+
+export type SavedMockDraft = {
+  id: string;
+  shareSlug: string;
+  grade: number | null;
+  picks: unknown[];
+  trades: unknown[];
+  draftClassYear: number | null;
+  teamAbbr: string | null;
+  userTeamId: string | null;
+};
+
+export async function saveMockDraft(payload: {
+  userTeamId?: string | null;
+  userTeamAbbr?: string | null;
+  draftClassYear?: number | null;
+  picks: unknown[];
+  trades: unknown[];
+  grade?: number | null;
+}): Promise<SavedMockDraft | null> {
+  return postJson<SavedMockDraft>("/nfl/mock-drafts", payload);
+}
+
+export async function getMockDraft(draftId: string): Promise<SavedMockDraft | null> {
+  return fetchJson<SavedMockDraft>(`/nfl/mock/${encodeURIComponent(draftId)}`);
 }

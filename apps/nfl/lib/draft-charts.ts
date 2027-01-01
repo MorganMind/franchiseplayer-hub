@@ -53,12 +53,30 @@ export function draftPickChartValue(pick: number, chartId: DraftChartId = DEFAUL
 
 const CHART_TAIL_DECAY = 0.5;
 
+/** Unplaced future 1sts — chart slot before time discount (≈ middle of round 1). */
+export const FUTURE_ROUND1_PROJECTED_PICK = 16;
+
 export function futurePickSlot(pickNumber: number, yearsInFuture: number): number {
   if (yearsInFuture <= 0) return pickNumber;
   return Math.min(MAX_CHART_PICK, pickNumber + PICKS_PER_ROUND * yearsInFuture);
 }
 
-/** One-round-per-year discount (matches franchise-player-api round_shift). */
+/**
+ * Future-year round-1 value: project to `FUTURE_ROUND1_PROJECTED_PICK`, then one
+ * chart slot (32 picks) per calendar year out — no anchor pick, no second pass.
+ */
+export function futureRound1ProjectedValue(
+  yearsOut: number,
+  chartId: DraftChartId = DEFAULT_TRADE_CHART_ID,
+): number {
+  if (yearsOut <= 0) {
+    return draftPickChartValue(FUTURE_ROUND1_PROJECTED_PICK, chartId);
+  }
+  const slot = futurePickSlot(FUTURE_ROUND1_PROJECTED_PICK, yearsOut);
+  return draftPickChartValue(slot, chartId);
+}
+
+/** One-round-per-year discount vs the same anchor slot (later-round future picks). */
 export function futurePickRatio(
   pickNumber: number,
   yearsInFuture: number,

@@ -5,7 +5,7 @@ export type TeamDraftVariance = {
   seed: number;
   /** Added to round need blend weight (need-forward vs BPA-forward). */
   needWeightTilt: number;
-  /** Scales talent layer before BPA weight (~±3%). */
+  /** Scales talent layer before BPA weight (see TALENT_TILT_SPREAD). */
   talentTilt: number;
 };
 
@@ -29,10 +29,10 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-const NEED_TILT_SPREAD = 0.028;
-const TALENT_TILT_SPREAD = 0.03;
-const PICK_JITTER_BPA = 0.038;
-const PICK_JITTER_NEED = 0.042;
+const NEED_TILT_SPREAD = 0.034;
+const TALENT_TILT_SPREAD = 0.108;
+const PICK_JITTER_BPA = 0.09;
+const PICK_JITTER_NEED = 0.05;
 
 export function createTeamVarianceProfiles(
   teams: MockTeam[],

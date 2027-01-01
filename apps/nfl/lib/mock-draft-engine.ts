@@ -18,6 +18,7 @@ export type DraftPickSlot = {
   round: number;
   pickInRound: number;
   teamAbbr: string;
+  compensatory?: boolean;
 };
 
 export type MockTeam = {
@@ -50,10 +51,13 @@ export type MockPick = {
   round: number;
   pick: number;
   overall: number;
+  /** 0-based slot in live draft order when the pick was made (timeline source of truth). */
+  pickIndex: number;
   teamId: string;
   teamAbbr: string;
   slug: string;
   name: string;
+  compensatory?: boolean;
 };
 
 export { positionGroupForPick } from "./mock-draft-positions";
@@ -65,6 +69,14 @@ import {
   offenseDefenseSwingFromNeeds,
 } from "./need-side-of-ball";
 import { computeTeamSideWeaknessFromNeedMap } from "./team-side-weakness";
+import {
+  cpuCanDraftProspect,
+  cpuScoringConsensusRank,
+  pickOffScript,
+  prospectEligibleForFirstOverall,
+  CPU_ALWAYS_SHORTLIST_MAX_CONSENSUS,
+  type DraftDiceState,
+} from "./mock-draft-dice";
 
 const CLOSE_PICK_SCORE_BAND = 4;
 
@@ -194,8 +206,11 @@ export function consensusTalentFromRank(rank: number | null | undefined): number
 }
 
 /** BPA talent layer; folds in projected FV when scored (combine/production later). */
-export function talentScore(p: MockProspect): number {
-  const board = consensusTalentFromRank(p.consensusRank);
+export function talentScore(
+  p: MockProspect,
+  boardRank?: number | null,
+): number {
+  const board = consensusTalentFromRank(boardRank ?? p.consensusRank);
   if (p.fvProjected != null) {
     return Math.round((p.fvProjected * 0.45 + board * 0.55) * 10) / 10;
   }
@@ -254,6 +269,8 @@ export type AiPickOptions = {
   forcedPickSlug?: string;
   /** Stable board scoring (no pick jitter) — used when naming a trade target. */
   deterministicScoring?: boolean;
+  /** Dice-roll off-script slots + combine-freak board boosts for this sim. */
+  dice?: DraftDiceState;
 };
 
 export type TeamInternalBoardEntry = {
@@ -269,6 +286,8 @@ export type TeamInternalBoardEntry = {
 export type PickScoreMode = {
   applyPickJitter?: boolean;
   teamVariance?: TeamDraftVariance;
+  combineFreakTier?: Map<string, number>;
+  consensusSlideDelta?: Map<string, number>;
 };
 
 export function tuningForRound(round: number) {
@@ -305,6 +324,25 @@ export function boardSlideBonus(
     bonus += 4 + Math.min(slide, 4) * 0.75;
   }
   return Math.round(Math.min(52, bonus) * 10) / 10;
+}
+
+/** Pull consensus #1 toward early R1 picks 2–10 (1.01 scoring stays need/BPA-only). */
+export function consensusPremiumPickPull(
+  rank: number | null | undefined,
+  overall: number,
+  round: number,
+): number {
+  if (rank == null || rank <= 0 || round !== 1 || overall <= 1) return 0;
+  if (rank === 1) {
+    if (overall <= 3) return 11;
+    if (overall <= 6) return 6;
+    if (overall <= 10) return 3;
+    return 0;
+  }
+  if (rank <= 3 && overall <= rank + 2) {
+    return Math.round((4 - rank) * 3 * 10) / 10;
+  }
+  return 0;
 }
 
 export function rosterSaturationPenalty(
@@ -364,6 +402,12 @@ export function pickCompositeScore(
   env: PickScoreEnv,
   mode: PickScoreMode = {},
 ): number {
+  const scoringRank = cpuScoringConsensusRank(
+    p,
+    env.ctx.round,
+    mode.combineFreakTier,
+    mode.consensusSlideDelta,
+  );
   const g = positionGroupForPick(p.position, p.positionGroup);
   const rawNeed = env.needMap[g] ?? 0;
   const posValue = positionalValueByPick(env.ctx.overall);
@@ -373,19 +417,19 @@ export function pickCompositeScore(
     g,
     env.ctx.overall,
     env.depthBoard,
-    p.consensusRank,
+    scoringRank,
   );
   const survival = positionSurvivalAtNextPick(
     g,
     env.ctx.overall,
     env.nextOverall,
     env.availablePool,
-    p.consensusRank,
+    scoringRank,
   );
   const waitMod = waitAtPositionNeedModifier(survival);
   const reachMod = needTermReachModifier(
     env.ctx.overall,
-    p.consensusRank,
+    scoringRank,
     env.ctx.round,
   );
   const needBase = baseNeed * depthMod * waitMod * reachMod;
@@ -404,7 +448,10 @@ export function pickCompositeScore(
       ? pickTermJitter(mode.teamVariance, pickIdx, "bpa")
       : 0;
 
-  const talentBase = applyTalentTilt(talentScore(p), mode.teamVariance);
+  const talentBase = applyTalentTilt(
+    talentScore(p, scoringRank),
+    mode.teamVariance,
+  );
   const talentTerm = talentBase * talentWeight * (1 + jitterBpa);
   let needTerm = needBase * needWeight * (1 + jitterNeed);
 
@@ -417,7 +464,7 @@ export function pickCompositeScore(
       bpaRank,
       env.ctx.round,
       env.ctx.overall,
-      p.consensusRank,
+      scoringRank,
     ) +
     (env.topBpaTalent != null
       ? needCloseToBpaTalentBonus(p, env.needMap, env.topBpaTalent, env.ctx.overall)
@@ -426,7 +473,7 @@ export function pickCompositeScore(
   const needDamp = eliteBpaNeedDampener(
     env.ctx.overall,
     env.ctx.round,
-    p.consensusRank,
+    scoringRank,
     bpaRank,
     env.topBpaConsensusRank,
   );
@@ -437,9 +484,10 @@ export function pickCompositeScore(
     talentTerm +
     needTerm +
     needProximity +
-    boardSlideBonus(p.consensusRank, env.ctx.overall, env.ctx.round) -
-    rosterSaturationPenalty(g, drafted, p.consensusRank, env.ctx.overall) -
-    richHillCapitalWastePenalty(env.ctx.overall, p.consensusRank)
+    boardSlideBonus(scoringRank, env.ctx.overall, env.ctx.round) +
+    consensusPremiumPickPull(p.consensusRank, env.ctx.overall, env.ctx.round) -
+    rosterSaturationPenalty(g, drafted, scoringRank, env.ctx.overall) -
+    richHillCapitalWastePenalty(env.ctx.overall, scoringRank)
   );
 }
 
@@ -546,8 +594,40 @@ export function bestAiPick(
   }
   const draftedByGroup = options?.draftedByGroup ?? {};
   const availablePool = options?.availablePool ?? available;
-  const candidates = shortlistForPick(available, ctx.overall);
-  const bpa = buildBpaTalentOrder(availablePool);
+  const freak = options?.dice?.combineFreakTier;
+  let candidates = shortlistForPick(available, ctx.overall).filter((p) =>
+    cpuCanDraftProspect(p, freak),
+  );
+  if (candidates.length === 0) {
+    candidates = available.filter((p) => cpuCanDraftProspect(p, freak));
+  }
+  for (const p of available) {
+    const rank = p.consensusRank ?? 9_999;
+    if (
+      rank > 0 &&
+      rank <= CPU_ALWAYS_SHORTLIST_MAX_CONSENSUS &&
+      cpuCanDraftProspect(p, freak) &&
+      !candidates.some((c) => c.slug === p.slug)
+    ) {
+      candidates.push(p);
+    }
+  }
+  const scoreMode: PickScoreMode = {
+    applyPickJitter: !options?.deterministicScoring,
+    teamVariance: options?.teamVariance,
+    combineFreakTier: options?.dice?.combineFreakTier,
+    consensusSlideDelta: options?.deterministicScoring
+      ? undefined
+      : options?.dice?.consensusSlideDelta,
+  };
+  const bpaRankFor = (row: MockProspect) =>
+    cpuScoringConsensusRank(
+      row,
+      ctx.round,
+      scoreMode.combineFreakTier,
+      scoreMode.consensusSlideDelta,
+    );
+  const bpa = buildBpaTalentOrder(availablePool, { rankFor: bpaRankFor });
   const env = buildPickScoreEnv(
     team,
     availablePool,
@@ -558,10 +638,6 @@ export function bestAiPick(
   env.bpaRankBySlug = bpa.rankBySlug;
   env.topBpaTalent = bpa.topTalent;
   env.topBpaConsensusRank = bpa.topConsensusRank;
-  const scoreMode: PickScoreMode = {
-    applyPickJitter: !options?.deterministicScoring,
-    teamVariance: options?.teamVariance,
-  };
   const ranked = candidates.map((p) => ({
     p,
     score: pickCompositeScore(p, env, scoreMode),
@@ -576,6 +652,35 @@ export function bestAiPick(
     if (ra !== rb) return ra - rb;
     return a.p.fullName.localeCompare(b.p.fullName);
   });
+
+  const pickIdx = ctx.pickIndex ?? 0;
+  if (
+    options?.dice &&
+    !options.deterministicScoring &&
+    options.dice.offScriptPickIndices.has(pickIdx)
+  ) {
+    const surprise = pickOffScript(
+      ranked.filter((r) => cpuCanDraftProspect(r.p, freak)),
+      env.needMap,
+      { round: ctx.round, overall: ctx.overall },
+      options.dice.rng,
+    );
+    if (surprise) {
+      if (
+        ctx.overall === 1 &&
+        !prospectEligibleForFirstOverall(surprise)
+      ) {
+        const safe = ranked.find((r) =>
+          prospectEligibleForFirstOverall(r.p),
+        )?.p;
+        return safe ?? ranked[0]?.p;
+      }
+      if (cpuCanDraftProspect(surprise, freak)) {
+        return surprise;
+      }
+    }
+  }
+
   return ranked[0]?.p;
 }
 

@@ -3,6 +3,7 @@ import {
   DEFAULT_TRADE_CHART_ID,
   draftPickChartValue,
   futurePickRatio,
+  futureRound1ProjectedValue,
 } from "./draft-charts";
 import type { TradeAsset, TradePickAsset, TradePlayerAsset } from "./draft-trade-types";
 
@@ -20,8 +21,13 @@ export function pickAssetValue(
   chartId: DraftChartId = DEFAULT_TRADE_CHART_ID,
 ): number {
   const years = pick.yearsOut ?? 0;
+  if (years <= 0) {
+    return draftPickChartValue(pick.overall, chartId);
+  }
+  if (pick.round === 1) {
+    return futureRound1ProjectedValue(years, chartId);
+  }
   const base = draftPickChartValue(pick.overall, chartId);
-  if (years <= 0) return base;
   return base * futurePickRatio(pick.overall, years, chartId);
 }
 

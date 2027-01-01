@@ -1,0 +1,101 @@
+.wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  margin-left: auto;
+  border: none;
+  background: none;
+  padding: 2px;
+  border-radius: 999px;
+}
+
+.wrap:focus-visible .track {
+  outline: 2px solid var(--fp-gold-muted);
+  outline-offset: 2px;
+}
+
+.track {
+  position: relative;
+  display: block;
+  width: 54px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--fp-switch-track-off);
+  border: none;
+  transition: background 0.15s ease;
+}
+
+.trackOn {
+  background: var(--fp-switch-track-on);
+}
+
+.iconMoon,
+.iconSun {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 27px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fp-switch-icon-idle, #a8a49a);
+  opacity: 0.85;
+  pointer-events: none;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease;
+}
+
+.iconMoon svg,
+.iconSun svg {
+  display: block;
+}
+
+.iconMoon {
+  left: 0;
+}
+
+.iconSun {
+  right: 0;
+}
+
+.track:not(.trackOn) .iconMoon {
+  opacity: 1;
+  color: var(--fp-switch-icon-active, #f5e7b8);
+}
+
+.track:not(.trackOn) .iconSun {
+  opacity: 0.62;
+  color: var(--fp-switch-icon-idle, #8a8680);
+}
+
+.trackOn .iconSun {
+  opacity: 1;
+  color: var(--fp-switch-icon-active-on, #f7f2e6);
+}
+
+.trackOn .iconMoon {
+  opacity: 0.82;
+  color: var(--fp-switch-icon-idle, #52525b);
+}
+
+.thumb {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--fp-switch-thumb);
+  border: none;
+  box-shadow: none;
+  transition: transform 0.15s ease;
+}
+
+.trackOn .thumb {
+  transform: translateX(26px);
+}

@@ -15,6 +15,7 @@ import {
   type MockProspect,
   type MockTeam,
 } from "../lib/mock-draft-engine";
+import { createDraftDiceState } from "../lib/mock-draft-dice";
 import { createTeamVarianceProfiles } from "../lib/mock-draft-variance";
 import type { ProspectSummary } from "../lib/types";
 
@@ -96,6 +97,7 @@ function runSim(
 ): MockPick[] {
   const teamCount = teams.length || 32;
   const variances = createTeamVarianceProfiles(teams, simSeed);
+  const dice = createDraftDiceState(simSeed, prospects, pickCap);
   const prospectBySlug = new Map(prospects.map((p) => [p.slug, p]));
   const picks: MockPick[] = [];
   let pool = [...prospects];
@@ -118,6 +120,7 @@ function runSim(
         availablePool: pool,
         draftOrder,
         teamVariance: variances.get(clock.id),
+        dice,
       },
     );
     if (!choice) break;
@@ -125,6 +128,7 @@ function runSim(
       round: nums.round,
       pick: nums.pick,
       overall: nums.overall,
+      pickIndex: picks.length,
       teamId: clock.id,
       teamAbbr: clock.abbr,
       slug: choice.slug,

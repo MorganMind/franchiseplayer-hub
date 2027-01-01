@@ -1,0 +1,164 @@
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 28px 20px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.hero {
+  background: var(--fp-card-gradient);
+  border: 1px solid var(--fp-border);
+  border-radius: 16px;
+  padding: 24px 26px;
+}
+
+.eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fp-gold-muted);
+  margin-bottom: 10px;
+}
+
+.title {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.sub {
+  color: var(--fp-txt-muted);
+  font-size: 14px;
+}
+
+.gradeRow {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+
+.gradeRing {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  border: 3px solid var(--fp-gold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--fp-gold-bright);
+  box-shadow: 0 0 0 6px rgba(201, 168, 76, 0.12);
+}
+
+.gradeCopy {
+  flex: 1;
+  min-width: 200px;
+  font-size: 14px;
+  color: var(--fp-txt-dim);
+}
+
+.sharePanel {
+  background: var(--fp-panel-2);
+  border: 1px solid var(--fp-border);
+  border-radius: 16px;
+  padding: 22px 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.shareHd {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fp-gold-muted);
+}
+
+.cardPreview {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  border-radius: 12px;
+  border: 1px solid var(--fp-border);
+  overflow: hidden;
+  background: #090807;
+}
+
+.cardPreview img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.handleRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.handleRow label {
+  font-size: 13px;
+  color: var(--fp-txt-muted);
+}
+
+.handleInput {
+  flex: 1;
+  min-width: 160px;
+  background: var(--fp-panel-hover);
+  border: 1px solid var(--fp-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: var(--fp-txt);
+  font-family: var(--font-mono), monospace;
+  font-size: 14px;
+}
+
+.handleInput::placeholder {
+  color: var(--fp-txt-faint);
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.btnPrimary,
+.btnGhost {
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.btnPrimary {
+  background: var(--fp-gold);
+  color: var(--fp-on-gold);
+}
+
+.btnGhost {
+  background: transparent;
+  border-color: var(--fp-border);
+  color: var(--fp-txt);
+}
+
+.btnGhost:hover {
+  border-color: var(--fp-gold-muted);
+  color: var(--fp-gold-bright);
+}
+
+.btnPrimary:disabled,
+.btnGhost:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

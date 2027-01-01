@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DraftOrderPick } from "@/lib/api";
 import type { ProspectSummary } from "@/lib/types";
 import {
@@ -12,9 +12,8 @@ import {
 import type { DraftSpeed, MockTeam } from "@/lib/mock-draft-engine";
 import type { CpuTradeFrequency } from "@/lib/draft-trade-types";
 import { MAX_ROUNDS } from "@/lib/mock-draft-engine";
-import { formatPlayerName } from "@/lib/decode-html-entities";
-import { positionGroupForPick } from "@/lib/mock-draft-positions";
 import { conferenceLogoUrl, type NflConference } from "@/lib/nfl-conference-logos";
+import { DEF_FORMATION, OFF_FORMATION } from "@/lib/formation-layout";
 import styles from "./mock-draft-lobby.module.css";
 
 type Team = MockTeam;
@@ -28,38 +27,6 @@ const VIEW_SORT: Record<ViewMode, { short: string; title: string }> = {
   slot: { short: "#", title: "Draft order" },
   capital: { short: "Cap", title: "Draft capital" },
 };
-
-const DL_GAP = 13;
-const DL_ARM = 1.5 * DL_GAP;
-const OL_STEP = (2 * DL_ARM) / 4;
-
-const OFF_FORMATION = [
-  { pos: "WR", nm: "WR1", x: 8, y: 60, need: "WR" },
-  { pos: "WR", nm: "WR3", x: 92, y: 68, need: "WR" },
-  { pos: "WR", nm: "WR2", x: 8 + OL_STEP, y: 68, need: "WR" },
-  { pos: "LT", nm: "LT", x: 50 - DL_ARM, y: 60, need: "OT" },
-  { pos: "LG", nm: "LG", x: 50 - DL_ARM + OL_STEP, y: 60, need: "IOL" },
-  { pos: "C", nm: "C", x: 50, y: 60, need: "IOL" },
-  { pos: "RG", nm: "RG", x: 50 + DL_ARM - OL_STEP, y: 60, need: "IOL" },
-  { pos: "RT", nm: "RT", x: 50 + DL_ARM, y: 60, need: "OT" },
-  { pos: "TE", nm: "TE", x: 50 + DL_ARM + OL_STEP, y: 60, need: "TE" },
-  { pos: "QB", nm: "QB", x: 50, y: 75, need: "QB" },
-  { pos: "RB", nm: "RB", x: 50, y: 89, need: "RB" },
-];
-
-const DEF_FORMATION = [
-  { pos: "S", nm: "S1", x: 38, y: 7, need: "S" },
-  { pos: "S", nm: "S2", x: 62, y: 7, need: "S" },
-  { pos: "CB", nm: "CB1", x: 8, y: 40, need: "CB" },
-  { pos: "CB", nm: "CB2", x: 92, y: 40, need: "CB" },
-  { pos: "LB", nm: "LB1", x: 28, y: 26, need: "LB" },
-  { pos: "LB", nm: "MLB", x: 50, y: 22, need: "LB" },
-  { pos: "LB", nm: "LB2", x: 72, y: 26, need: "LB" },
-  { pos: "EDGE", nm: "EDGE", x: 50 - DL_ARM, y: 41, need: "EDGE" },
-  { pos: "DT", nm: "IDL", x: 50 - 0.5 * DL_GAP, y: 41, need: "IDL" },
-  { pos: "DT", nm: "NT", x: 50 + 0.5 * DL_GAP, y: 41, need: "IDL" },
-  { pos: "EDGE", nm: "EDGE", x: 50 + DL_ARM, y: 41, need: "EDGE" },
-];
 
 const SPEED_OPTIONS: { id: DraftSpeed; label: string }[] = [
   { id: "manual", label: "Manual" },
@@ -109,6 +76,22 @@ function teamOwnedPicks(abbr: string, draftOrder: DraftOrderPick[], rounds: numb
     .sort((a, b) => a.overallPick - b.overallPick);
 }
 
+function firstOwnedPick(
+  abbr: string,
+  draftOrder: DraftOrderPick[],
+  rounds: number,
+): DraftOrderPick | null {
+  return teamOwnedPicks(abbr, draftOrder, rounds)[0] ?? null;
+}
+
+function firstOverallForTeam(
+  abbr: string,
+  draftOrder: DraftOrderPick[],
+  rounds: number,
+): number | null {
+  return firstOwnedPick(abbr, draftOrder, rounds)?.overallPick ?? null;
+}
+
 function picksGroupedByRound(picks: DraftOrderPick[]): { round: number; picks: DraftOrderPick[] }[] {
   const byRound = new Map<number, DraftOrderPick[]>();
   for (const p of picks) {
@@ -121,17 +104,47 @@ function picksGroupedByRound(picks: DraftOrderPick[]): { round: number; picks: D
     .map(([round, roundPicks]) => ({ round, picks: roundPicks }));
 }
 
-function TradeFooter({ pick }: { pick: DraftOrderPick }) {
+function TradeFooter({
+  pick,
+  teams,
+  variant = "block",
+}: {
+  pick: DraftOrderPick;
+  teams?: Team[];
+  /** Inline with stat row (first pick) — smaller logos, no top rule. */
+  variant?: "block" | "inline";
+}) {
   if (!isTradedPick(pick)) return null;
-  const from = pick.fromTeamAbbr!;
-  const to = pick.teamAbbr;
+  const fromAbbr = pick.fromTeamAbbr!;
+  const toAbbr = pick.teamAbbr;
+  const fromTeam = teams ? teamForAbbr(teams, fromAbbr) : null;
+  const toTeam = teams ? teamForAbbr(teams, toAbbr) : null;
+  const tileSize = variant === "inline" ? "xs" : "small";
   return (
-    <div className={styles.tcardTrade}>
-      <span className={styles.tcardTradeFrom}>{from}</span>
+    <div
+      className={`${styles.tcardTrade} ${variant === "inline" ? styles.tcardTradeInline : ""}`}
+    >
+      {fromTeam ? (
+        <TeamMonoTile
+          abbr={fromTeam.abbr}
+          logoUrl={fromTeam.logoUrl}
+          size={tileSize}
+        />
+      ) : (
+        <span className={styles.tcardTradeFrom}>{fromAbbr}</span>
+      )}
       <span className={styles.tcardTradeArrow} aria-hidden>
         →
       </span>
-      <span className={styles.tcardTradeTo}>{to}</span>
+      {toTeam ? (
+        <TeamMonoTile
+          abbr={toTeam.abbr}
+          logoUrl={toTeam.logoUrl}
+          size={tileSize}
+        />
+      ) : (
+        <span className={styles.tcardTradeTo}>{toAbbr}</span>
+      )}
     </div>
   );
 }
@@ -162,27 +175,34 @@ function ConferenceHeader({ conf }: { conf: NflConference }) {
 function TeamMonoTile({
   abbr,
   logoUrl,
-  small,
+  size = "md",
 }: {
   abbr: string;
   logoUrl?: string | null;
-  small?: boolean;
+  size?: "xs" | "small" | "md";
 }) {
+  const dim = size === "xs" ? 20 : size === "small" ? 34 : 40;
+  const sizeClass =
+    size === "xs"
+      ? styles.monoTileXs
+      : size === "small"
+        ? styles.monoTileSm
+        : "";
   if (logoUrl) {
     return (
       <Image
         src={logoUrl}
         alt=""
-        width={small ? 34 : 40}
-        height={small ? 34 : 40}
-        className={`${styles.monoTile} ${small ? styles.monoTileSm : ""}`}
-        style={{ objectFit: "contain", padding: 4 }}
+        width={dim}
+        height={dim}
+        className={`${styles.monoTile} ${sizeClass}`}
+        style={{ objectFit: "contain", padding: size === "xs" ? 2 : 4 }}
         unoptimized
       />
     );
   }
   return (
-    <div className={`${styles.monoTile} ${small ? styles.monoTileSm : ""}`}>{abbr}</div>
+    <div className={`${styles.monoTile} ${sizeClass}`}>{abbr}</div>
   );
 }
 
@@ -191,8 +211,10 @@ export function MockDraftLobby({
   prospects,
   draftOrder,
   draftYear,
-  selectedTeamId,
+  selectedTeamIds,
+  focusTeamId,
   onSelectTeam,
+  onSelectAllTeams,
   rounds,
   onRounds,
   speed,
@@ -204,14 +226,16 @@ export function MockDraftLobby({
   prospects: ProspectSummary[];
   draftOrder: DraftOrderPick[];
   draftYear: number | null;
-  selectedTeamId: string | null;
+  selectedTeamIds: Set<string>;
+  focusTeamId: string | null;
   onSelectTeam: (id: string) => void;
+  onSelectAllTeams: () => void;
   rounds: number;
   onRounds: (n: number) => void;
   speed: DraftSpeed;
   onSpeed: (s: DraftSpeed) => void;
   onStart: (opts: { tradesMode: CpuTradeFrequency }) => void;
-  onQuickSim: () => void;
+  onQuickSim: (opts: { tradesMode: CpuTradeFrequency }) => void;
 }) {
   const [view, setView] = useState<ViewMode>("conf");
 
@@ -223,17 +247,25 @@ export function MockDraftLobby({
   };
   const [query, setQuery] = useState("");
   const [advOpen, setAdvOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [curSide, setCurSide] = useState<"off" | "def" | "all">("all");
   const [boardMode, setBoardMode] = useState<"FP" | "CON">("FP");
   const [tradesMode, setTradesMode] = useState("real");
+  const heroRef = useRef<HTMLDivElement>(null);
 
-  const selected = teams.find((t) => t.id === selectedTeamId) ?? null;
+  const allTeamsSelected =
+    teams.length > 0 && selectedTeamIds.size >= teams.length;
+  const selectedCount = selectedTeamIds.size;
+  const selected =
+    teams.find((t) => t.id === focusTeamId) ??
+    teams.find((t) => selectedTeamIds.has(t.id)) ??
+    null;
 
   const enriched = useMemo(
     () =>
       teams.map((t) => ({
         team: t,
-        slot: t.draftOrderSlot ?? 99,
+        slot: firstOverallForTeam(t.abbr, draftOrder, rounds) ?? t.draftOrderSlot ?? 99,
         picks: pickCount(t.abbr, draftOrder, rounds),
         needs: topNeedGroups(t),
         conf: conferenceFromAbbr(t.abbr),
@@ -271,24 +303,17 @@ export function MockDraftLobby({
     return hay.includes(q);
   };
 
-  const leaderAtPick = useMemo(() => {
-    if (!selected?.draftOrderSlot) return null;
-    const slot = selected.draftOrderSlot;
-    const sorted = [...prospects].sort(
-      (a, b) => (a.consensusRank ?? 9_999) - (b.consensusRank ?? 9_999),
-    );
-    return sorted.find((p) => (p.consensusRank ?? 9_999) >= slot - 2) ?? sorted[0] ?? null;
-  }, [prospects, selected]);
+  const selectedFirstPick = useMemo(
+    () => (selected ? firstOwnedPick(selected.abbr, draftOrder, rounds) : null),
+    [draftOrder, rounds, selected],
+  );
+
+  const selectedFirstOverall = selectedFirstPick?.overallPick ?? null;
 
   const needSet = useMemo(
     () => new Set(selected?.needs.filter((n) => n.needScore >= 20).map((n) => n.positionGroup) ?? []),
     [selected],
   );
-
-  const leaderGroup = leaderAtPick
-    ? positionGroupForPick(leaderAtPick.position, leaderAtPick.positionGroup)
-    : null;
-  const needHit = leaderGroup != null && needSet.has(leaderGroup);
 
   const selectedCapitalPicks = useMemo(
     () => (selected ? teamOwnedPicks(selected.abbr, draftOrder, rounds) : []),
@@ -306,7 +331,7 @@ export function MockDraftLobby({
   const renderPickCard = (pick: DraftOrderPick) => {
     const owner = teamForAbbr(teams, pick.teamAbbr);
     if (!owner) return null;
-    const sel = selectedTeamId === owner.id;
+    const sel = selectedTeamIds.has(owner.id);
     return (
       <button
         key={`pick-${pick.overallPick}`}
@@ -315,7 +340,7 @@ export function MockDraftLobby({
         onClick={() => onSelectTeam(owner.id)}
       >
         <div className={styles.tcardTop}>
-          <TeamMonoTile abbr={owner.abbr} logoUrl={owner.logoUrl} small />
+          <TeamMonoTile abbr={owner.abbr} logoUrl={owner.logoUrl} size="small" />
           <div className={styles.tcardMeta}>
             <div className={styles.tcardNm}>{owner.name}</div>
             <div className={styles.tcardPk}>
@@ -328,19 +353,67 @@ export function MockDraftLobby({
             <small>overall</small>
           </div>
         </div>
-        <TradeFooter pick={pick} />
+        <TradeFooter pick={pick} teams={teams} />
       </button>
     );
   };
+
+  const [tabletLayout, setTabletLayout] = useState(false);
+  const [mobileLayout, setMobileLayout] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 1100px)");
+    const sync = () => setTabletLayout(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 768px)");
+    const sync = () => {
+      setMobileLayout(mq.matches);
+      if (!mq.matches) setMobileMenuOpen(false);
+    };
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileLayout || selectedCount === 0) return;
+    const t = window.setTimeout(() => {
+      heroRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [mobileLayout, selectedCount, focusTeamId]);
+
+  /** Logo-only rail only on tablet; desktop always shows full team cards. */
+  const teamPickerCompact = selectedCount > 0 && tabletLayout;
 
   const renderTeamCard = (
     row: (typeof enriched)[0],
     confCompact: boolean,
     showTradeFooters = false,
+    iconOnly = false,
   ) => {
     const { team: t, slot, picks, needs } = row;
-    const sel = selectedTeamId === t.id;
+    const sel = selectedTeamIds.has(t.id);
     const traded = showTradeFooters ? tradedPicksForTeam(t.abbr) : [];
+
+    if (iconOnly) {
+      return (
+        <button
+          key={t.id}
+          type="button"
+          title={t.name}
+          aria-label={t.name}
+          className={`${styles.tcard} ${styles.tcardIconOnly} ${sel ? styles.tcardSel : ""}`}
+          onClick={() => onSelectTeam(t.id)}
+        >
+          <TeamMonoTile abbr={t.abbr} logoUrl={t.logoUrl} size="small" />
+        </button>
+      );
+    }
+
     if (confCompact) {
       return (
         <button
@@ -349,7 +422,7 @@ export function MockDraftLobby({
           className={`${styles.tcard} ${styles.confcard} ${sel ? styles.tcardSel : ""}`}
           onClick={() => onSelectTeam(t.id)}
         >
-          <TeamMonoTile abbr={t.abbr} logoUrl={t.logoUrl} small />
+          <TeamMonoTile abbr={t.abbr} logoUrl={t.logoUrl} size="small" />
           <div className={styles.confcardLines}>
             <div className={styles.tcardNm}>{t.name.split(" ").slice(-1)[0]}</div>
             <div className={styles.tcardPk}>{picks} picks</div>
@@ -365,7 +438,7 @@ export function MockDraftLobby({
         onClick={() => onSelectTeam(t.id)}
       >
         <div className={styles.tcardTop}>
-          <TeamMonoTile abbr={t.abbr} logoUrl={t.logoUrl} small />
+          <TeamMonoTile abbr={t.abbr} logoUrl={t.logoUrl} size="small" />
           <div className={styles.tcardMeta}>
             <div className={styles.tcardNm}>{t.name}</div>
             <div className={styles.tcardPk}>{picks} picks</div>
@@ -379,7 +452,7 @@ export function MockDraftLobby({
         {traded.length > 0 ? (
           <div className={styles.tcardTradeStack}>
             {traded.slice(0, 4).map((p) => (
-              <TradeFooter key={p.overallPick} pick={p} />
+              <TradeFooter key={p.overallPick} pick={p} teams={teams} />
             ))}
             {traded.length > 4 ? (
               <div className={styles.tcardTradeMore}>+{traded.length - 4} more traded</div>
@@ -406,7 +479,9 @@ export function MockDraftLobby({
       );
       return (
         <div className={styles.divgrid}>
-          {list.map((r) => renderTeamCard(r, false, view === "capital"))}
+          {list.map((r) =>
+            renderTeamCard(r, false, view === "capital", teamPickerCompact),
+          )}
         </div>
       );
     }
@@ -420,21 +495,23 @@ export function MockDraftLobby({
           if (!list.length) return null;
           return (
             <div key={div} className={styles.divsec}>
-              <div className={styles.divhd}>{div}</div>
-              <div className={`${styles.divgrid} ${styles.divgridFour}`}>
-                {list.map((r) => renderTeamCard(r, true))}
+              {!teamPickerCompact ? <div className={styles.divhd}>{div}</div> : null}
+              <div
+                className={`${styles.divgrid} ${teamPickerCompact ? styles.divgridIcons : styles.divgridFour}`}
+              >
+                {list.map((r) => renderTeamCard(r, !teamPickerCompact, false, teamPickerCompact))}
               </div>
             </div>
           );
         });
       return (
-        <div className={styles.confwrap}>
+        <div className={`${styles.confwrap} ${teamPickerCompact ? styles.confwrapCompact : ""}`}>
           <div>
-            <ConferenceHeader conf="AFC" />
+            {!teamPickerCompact ? <ConferenceHeader conf="AFC" /> : null}
             {renderConf("AFC")}
           </div>
           <div>
-            <ConferenceHeader conf="NFC" />
+            {!teamPickerCompact ? <ConferenceHeader conf="NFC" /> : null}
             {renderConf("NFC")}
           </div>
         </div>
@@ -442,10 +519,15 @@ export function MockDraftLobby({
     }
     const list = [...filtered].sort((a, b) => b.picks - a.picks || a.slot - b.slot);
     return (
-      <div className={styles.divgrid}>
-        {list.map((r) => renderTeamCard(r, false, true))}
+      <div className={`${styles.divgrid} ${teamPickerCompact ? styles.divgridIcons : ""}`}>
+        {list.map((r) => renderTeamCard(r, false, true, teamPickerCompact))}
       </div>
     );
+  };
+
+  const runQuickSim = () => {
+    onQuickSim({ tradesMode: tradesMode as CpuTradeFrequency });
+    setMobileMenuOpen(false);
   };
 
   return (
@@ -454,9 +536,56 @@ export function MockDraftLobby({
         <h1>
           {draftYear ?? "2027"} NFL <b>Mock Draft</b>
         </h1>
+        <div className={styles.mobileMenuWrap}>
+          <button
+            type="button"
+            className={`${styles.mobileMenuBtn} ${mobileMenuOpen ? styles.mobileMenuBtnOpen : ""}`}
+            aria-label="Draft options"
+            aria-expanded={mobileMenuOpen}
+            aria-haspopup="menu"
+            onClick={() => setMobileMenuOpen((o) => !o)}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <circle cx="5" cy="12" r="1.75" fill="currentColor" />
+              <circle cx="12" cy="12" r="1.75" fill="currentColor" />
+              <circle cx="19" cy="12" r="1.75" fill="currentColor" />
+            </svg>
+          </button>
+          {mobileMenuOpen ? (
+            <>
+              <button
+                type="button"
+                className={styles.mobileMenuBackdrop}
+                aria-label="Close menu"
+                onClick={() => setMobileMenuOpen(false)}
+              />
+              <div className={styles.mobileMenuPanel} role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={styles.mobileMenuItem}
+                  onClick={runQuickSim}
+                >
+                  Quick-sim (all CPU)
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`${styles.mobileMenuItem} ${advOpen ? styles.mobileMenuItemOn : ""}`}
+                  onClick={() => {
+                    setAdvOpen((o) => !o);
+                    setMobileMenuOpen(false);
+                  }}
+                >
+                  Advanced options
+                </button>
+              </div>
+            </>
+          ) : null}
+        </div>
       </div>
 
-      <div className={styles.hero}>
+      <div className={styles.hero} ref={heroRef}>
         <div className={styles.heroMain}>
           <div className={styles.heroSets}>
             <div className={styles.setgrp}>
@@ -513,16 +642,22 @@ export function MockDraftLobby({
               <button
                 type="button"
                 className={styles.start}
-                disabled={!selectedTeamId}
+                disabled={selectedCount === 0}
                 onClick={() =>
                   onStart({ tradesMode: tradesMode as CpuTradeFrequency })
                 }
               >
-                {selectedTeamId ? "Start draft" : "Select a team to start"}
+                {selectedCount === 0
+                  ? "Select a team to start"
+                  : selectedCount === 1
+                    ? "Start draft"
+                    : `Start draft · ${selectedCount} teams`}
                 <span className={styles.startSub}>
-                  {selected
-                    ? `On the clock at #${selected.draftOrderSlot ?? "—"} overall`
-                    : "Pick a team below"}
+                  {selectedCount === 0
+                    ? "Pick one or more teams below"
+                    : selectedCount > 1
+                      ? `You control ${selectedCount} franchises`
+                      : `On the clock at #${selectedFirstOverall ?? "—"} overall`}
                 </span>
               </button>
             </div>
@@ -535,13 +670,19 @@ export function MockDraftLobby({
             >
               Advanced options
             </button>
-            <button type="button" className={styles.quickSide} onClick={onQuickSim}>
+            <button
+              type="button"
+              className={styles.quickSide}
+              onClick={() =>
+                onQuickSim({ tradesMode: tradesMode as CpuTradeFrequency })
+              }
+            >
               Quick-sim (all CPU) →
             </button>
           </div>
         </div>
         <div className={`${styles.advBody} ${advOpen ? styles.advBodyOpen : ""}`}>
-          <div className={styles.setgrp}>
+          <div className={`${styles.setgrp} ${styles.setgrpTrades}`}>
             <span className={styles.setgrpLabel}>Trades</span>
             <div className={styles.mini}>
               {(["off", "real", "freq"] as const).map((v) => (
@@ -551,15 +692,10 @@ export function MockDraftLobby({
                   className={tradesMode === v ? styles.miniOn : ""}
                   onClick={() => setTradesMode(v)}
                 >
-                  {v === "off" ? "Off" : v === "real" ? "Realistic" : "Frequent"}
+                  {v === "off" ? "Off" : v === "real" ? "Realistic" : "Heavy"}
                 </button>
               ))}
             </div>
-            <span className={styles.mockBadge}>
-              {tradesMode === "off"
-                ? "CPU offers off for this mock"
-                : "CPU trade offers in the draft room"}
-            </span>
           </div>
           <div className={styles.setgrp}>
             <span className={styles.setgrpLabel}>Order format</span>
@@ -594,20 +730,25 @@ export function MockDraftLobby({
         </div>
       </div>
 
-      <div className={styles.grid}>
+      <div
+        className={`${styles.grid} ${selectedCount === 0 ? styles.gridEmpty : ""} ${
+          mobileLayout && selectedCount === 0 ? styles.gridEmptyMobile : ""
+        }`}
+      >
         <div className={styles.rail}>
-          {!selected ? (
+          {selectedCount === 0 && !mobileLayout ? (
             <div className={styles.outlookPick}>
               <div className={styles.outlookPickArena}>
                 <p className={styles.outlookPickEyebrow}>Mock draft</p>
                 <p className={styles.outlookPickTitle}>Select a team</p>
                 <p className={styles.outlookPickTagline}>Become the GM</p>
                 <p className={styles.outlookPickHint}>
-                  Pick a franchise on the right to preview picks, capital, and needs
+                  Pick one or more franchises on the right to preview picks, capital, and
+                  needs
                 </p>
               </div>
             </div>
-          ) : (
+          ) : selected ? (
             <div className={styles.card}>
               <div className={styles.sum}>
                 <div className={styles.outlookTeamRow}>
@@ -615,16 +756,28 @@ export function MockDraftLobby({
                   <div>
                     <div className={styles.outlookTeamName}>{selected.name}</div>
                     <small className={styles.outlookTeamMeta}>
-                      {conferenceFromAbbr(selected.abbr)} · drafting as GM
+                      {conferenceFromAbbr(selected.abbr)}
+                      {selectedCount > 1
+                        ? ` · ${selectedCount} teams selected`
+                        : " · drafting as GM"}
                     </small>
                   </div>
                 </div>
                 <div className={styles.stat2}>
                   <div className={styles.stat}>
                     <div className={styles.statL}>First pick</div>
-                    <div className={styles.statV}>
-                      #{selected.draftOrderSlot ?? "—"}
-                      <small> overall</small>
+                    <div className={styles.statVRow}>
+                      <div className={styles.statV}>
+                        #{selectedFirstOverall ?? "—"}
+                        <small> overall</small>
+                      </div>
+                      {selectedFirstPick && isTradedPick(selectedFirstPick) ? (
+                        <TradeFooter
+                          pick={selectedFirstPick}
+                          teams={teams}
+                          variant="inline"
+                        />
+                      ) : null}
                     </div>
                   </div>
                   <div
@@ -649,7 +802,7 @@ export function MockDraftLobby({
                                   <span className={styles.capitalPopoverNum}>#{p.overallPick}</span>
                                   {isTradedPick(p) ? (
                                     <span className={styles.capitalPopoverTrade}>
-                                      from {p.fromTeamAbbr}
+                                      <TradeFooter pick={p} teams={teams} />
                                     </span>
                                   ) : null}
                                 </li>
@@ -661,51 +814,11 @@ export function MockDraftLobby({
                     </div>
                   </div>
                 </div>
-                {leaderAtPick ? (
-                  <div className={styles.leader}>
-                    <div className={styles.leaderL}>
-                      <span>Best available at #{selected.draftOrderSlot}</span>
-                      <span className={styles.leaderLb}>
-                        {leaderAtPick.fvProjected != null
-                          ? `FV ${leaderAtPick.fvProjected.toFixed(1)}`
-                          : "Consensus"}
-                      </span>
-                    </div>
-                    <div className={styles.leaderMain}>
-                      <div className={styles.leaderRow}>
-                        <div className={styles.leaderRank}>{leaderAtPick.consensusRank ?? "—"}</div>
-                        <div className={styles.leaderPn}>
-                          <span className={styles.leaderName}>
-                            {formatPlayerName(leaderAtPick.fullName)}
-                          </span>
-                          <small>
-                            {leaderAtPick.position}
-                            {leaderAtPick.school ? ` · ${leaderAtPick.school}` : ""}
-                          </small>
-                        </div>
-                      </div>
-                      <div
-                        className={`${styles.matchline} ${needHit ? styles.matchHit : styles.matchMiss}`}
-                      >
-                        <span className={styles.pip}>{needHit ? "✓" : "!"}</span>
-                        {needHit ? (
-                          <span>
-                            Fits a top need at <b>{leaderGroup}</b>
-                          </span>
-                        ) : (
-                          <span>
-                            Off your need board — a <b>BPA</b> lean
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ) : null}
               </div>
             </div>
-          )}
+          ) : null}
 
-          {selected ? (
+          {selectedCount > 0 && selected ? (
             <div className={`${styles.card} ${styles.rosterChart}`} style={{ marginTop: 14 }}>
               <div className={styles.cardHd}>
                 <span className={styles.dot} />
@@ -737,41 +850,29 @@ export function MockDraftLobby({
               <div className={styles.field}>
                 <div className={styles.los} style={{ top: "50%" }} />
                 {(curSide === "off" || curSide === "all" ? OFF_FORMATION : []).map(
-                  (p) => {
+                  (p, i) => {
                     const isNeed = needSet.has(p.need);
-                    const ini = p.nm
-                      .replace(/[0-9]/g, "")
-                      .slice(0, 2)
-                      .toUpperCase();
                     return (
                       <div
-                        key={`off-${p.pos}-${p.x}`}
+                        key={`off-${p.nm}-${i}`}
                         className={`${styles.pl} ${isNeed ? styles.plNeed : ""}`}
                         style={{ left: `${p.x}%`, top: `${p.y}%` }}
                       >
-                        <div className={styles.plPh}>{ini}</div>
-                        <div className={styles.plPo}>{p.pos}</div>
-                        <div className={styles.plNm}>{p.nm}</div>
+                        <div className={styles.plPh}>{p.pos}</div>
                       </div>
                     );
                   },
                 )}
                 {(curSide === "def" || curSide === "all" ? DEF_FORMATION : []).map(
-                  (p) => {
+                  (p, i) => {
                     const isNeed = needSet.has(p.need);
-                    const ini = p.nm
-                      .replace(/[0-9]/g, "")
-                      .slice(0, 2)
-                      .toUpperCase();
                     return (
                       <div
-                        key={`def-${p.pos}-${p.x}`}
+                        key={`def-${p.nm}-${i}`}
                         className={`${styles.pl} ${isNeed ? styles.plNeed : ""}`}
                         style={{ left: `${p.x}%`, top: `${p.y}%` }}
                       >
-                        <div className={styles.plPh}>{ini}</div>
-                        <div className={styles.plPo}>{p.pos}</div>
-                        <div className={styles.plNm}>{p.nm}</div>
+                        <div className={styles.plPh}>{p.pos}</div>
                       </div>
                     );
                   },
@@ -779,17 +880,19 @@ export function MockDraftLobby({
               </div>
               <div className={styles.dclegend}>
                 <span className={styles.ring} />
-                dashed = live need · sample alignment
+                dashed = live need
               </div>
             </div>
           ) : null}
         </div>
 
-        <div>
-          <div className={styles.teamToolbar}>
+        <div className={teamPickerCompact ? styles.teamPanelCompact : undefined}>
+          <div
+            className={`${styles.teamToolbar} ${teamPickerCompact ? styles.teamToolbarCompact : ""}`}
+          >
             <div className={styles.kicker}>
-              <span className={styles.kickerNum}>1</span>
-              <h2>Choose your team</h2>
+              {!teamPickerCompact ? <span className={styles.kickerNum}>1</span> : null}
+              <h2>{teamPickerCompact ? "Teams" : "Choose your team"}</h2>
             </div>
             <div className={styles.teamActions}>
               <button
@@ -818,7 +921,19 @@ export function MockDraftLobby({
             </div>
           </div>
 
-          {renderGrid()}
+          <div className={styles.teamSelectorBody}>
+            {renderGrid()}
+            <div className={styles.teamSelectorFooter}>
+              <button
+                type="button"
+                className={styles.selectAllTeamsBtn}
+                onClick={onSelectAllTeams}
+                aria-pressed={allTeamsSelected}
+              >
+                {allTeamsSelected ? "Clear all teams" : "Select all teams"}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

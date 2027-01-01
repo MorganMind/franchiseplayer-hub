@@ -4,28 +4,45 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useState } from "react";
+import { FP_COLOR_MODE_EVENT, isFpLightMode } from "@/lib/fp-color-mode";
 import { nflPublicAsset } from "@/lib/paths";
 import styles from "./nfl-header.module.css";
 
-/** Light ink on dark chrome — matches Flutter `FpMarkLogo` on dark backgrounds. */
-const BRAND_LOGO = nflPublicAsset("/fp-icon-light.png");
+const BRAND_LOGO_DARK = nflPublicAsset("/fp-icon-light.png");
+const BRAND_LOGO_LIGHT = nflPublicAsset("/fp-icon-dark.png");
 
 const NAV = [
-  { href: "/", label: "Big Board", active: (p: string) => p === "/" },
+  {
+    href: "/",
+    label: "Mock Draft",
+    active: (p: string) => p === "/" || p.startsWith("/mock-draft"),
+  },
+  {
+    href: "/big-board",
+    label: "Big Board",
+    active: (p: string) => p === "/big-board",
+  },
   {
     href: "/players/search",
     label: "Players",
     active: (p: string) => p === "/players/search" || p.startsWith("/players/"),
   },
   { href: "/compare", label: "Compare", active: (p: string) => p === "/compare" || p.startsWith("/compare/") },
-  { href: "/mock-draft", label: "Mock Draft", active: (p: string) => p.startsWith("/mock-draft") },
 ] as const;
 
 export function NflHeader() {
   const pathname = usePathname() ?? "/";
   const path = pathname.replace(/\/$/, "") || "/";
   const [menuOpen, setMenuOpen] = useState(false);
+  const [lightChrome, setLightChrome] = useState(false);
   const navId = useId();
+
+  useEffect(() => {
+    const sync = () => setLightChrome(isFpLightMode());
+    sync();
+    window.addEventListener(FP_COLOR_MODE_EVENT, sync);
+    return () => window.removeEventListener(FP_COLOR_MODE_EVENT, sync);
+  }, []);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -46,7 +63,7 @@ export function NflHeader() {
         <Link href="/" className={styles.brand}>
           <span className={styles.logo}>
             <Image
-              src={BRAND_LOGO}
+              src={lightChrome ? BRAND_LOGO_LIGHT : BRAND_LOGO_DARK}
               alt=""
               width={36}
               height={28}

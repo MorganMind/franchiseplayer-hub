@@ -1,5 +1,29 @@
-import type { PlayerDetail } from "./types";
+import type { PlayerDetail, ProspectSummary } from "./types";
 import type { CompItem, ScoreBarRow } from "@fp/ui";
+
+function defaultFrameForPositionGroup(pg: string): {
+  heightIn: number;
+  weightLb: number;
+} {
+  const g = pg.toUpperCase();
+  if (g === "QB") return { heightIn: 75, weightLb: 221 };
+  if (g === "RB") return { heightIn: 70, weightLb: 210 };
+  if (g === "OT" || g === "IOL" || g === "OL" || g === "TE") {
+    return { heightIn: 77, weightLb: 300 };
+  }
+  if (g === "IDL" || g === "DT") return { heightIn: 76, weightLb: 296 };
+  if (g === "CB" || g === "S" || g === "DB") {
+    return { heightIn: 72, weightLb: 195 };
+  }
+  return { heightIn: 72, weightLb: 235 };
+}
+
+export function formatProspectFrameLine(p: ProspectSummary): string {
+  const defaults = defaultFrameForPositionGroup(p.positionGroup || p.position);
+  const heightIn = p.heightIn ?? defaults.heightIn;
+  const weightLb = p.weightLb ?? defaults.weightLb;
+  return `${formatHeight(heightIn)} · ${Math.round(weightLb)} lbs`;
+}
 
 export function formatHeight(inches?: number): string {
   if (!inches) return "—";

@@ -28,3 +28,9 @@ export function formatPlayerNameBrief(name: string): string {
   if (!firstChar) return parts.slice(1).join(" ");
   return `${firstChar}. ${parts.slice(1).join(" ")}`;
 }
+
+export function formatPlayerLastName(name: string): string {
+  const full = formatPlayerName(name);
+  const parts = full.split(/\s+/).filter(Boolean);
+  return parts.length ? parts[parts.length - 1]! : full;
+}

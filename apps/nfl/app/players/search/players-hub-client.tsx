@@ -9,6 +9,7 @@ import type {
   PlayerSearchResult,
   PlayersDirectoryFeatured,
 } from "@/lib/api";
+import { fetchPlayersDirectoryFeaturedClient } from "@/lib/api-client";
 import { formatPlayerName } from "@/lib/decode-html-entities";
 import type { ProspectSummary } from "@/lib/types";
 import { playerProfileRoute } from "@/lib/paths";
@@ -109,11 +110,24 @@ function AlumniPreviewCard({ p }: { p: DirectoryAlumniCard }) {
 }
 
 export function PlayersHubClient({ featured }: { featured: PlayersDirectoryFeatured }) {
+  const [hubFeatured, setHubFeatured] = useState(featured);
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<PlayerSearchResult[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchPlayersDirectoryFeaturedClient().then((next) => {
+      if (!cancelled && next.topProspects.length > 0) {
+        setHubFeatured(next);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => setQuery(input.trim()), 300);
@@ -224,13 +238,13 @@ export function PlayersHubClient({ featured }: { featured: PlayersDirectoryFeatu
               <span className={styles.sectionSub}>2027 big board</span>
             </div>
             <div className={styles.cardGrid}>
-              {featured.topProspects.map((p) => (
+              {hubFeatured.topProspects.map((p) => (
                 <ProspectPreviewCard key={p.slug} p={p} />
               ))}
             </div>
           </section>
 
-          {featured.eliteAlumni.length > 0 ? (
+          {hubFeatured.eliteAlumni.length > 0 ? (
             <section className={styles.section} aria-labelledby="hub-elite-alumni">
               <div className={styles.sectionHd}>
                 <h2 id="hub-elite-alumni" className={styles.sectionTitle}>
@@ -239,7 +253,7 @@ export function PlayersHubClient({ featured }: { featured: PlayersDirectoryFeatu
                 <span className={styles.sectionSub}>Elite combine profiles</span>
               </div>
               <div className={styles.cardGridWide}>
-                {featured.eliteAlumni.map((p) => (
+                {hubFeatured.eliteAlumni.map((p) => (
                   <AlumniPreviewCard key={p.slug} p={p} />
                 ))}
               </div>

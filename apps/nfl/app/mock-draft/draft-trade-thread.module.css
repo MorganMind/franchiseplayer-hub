@@ -9,9 +9,18 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   font-size: 13px;
   font-weight: 600;
   color: var(--fp-txt);
+}
+
+.threadTeam {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .logo {
@@ -28,18 +37,6 @@
   display: grid;
   place-items: center;
   font-weight: 700;
-}
-
-.badge {
-  margin-left: auto;
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--fp-gold-bright);
-  background: color-mix(in srgb, var(--fp-gold) 18%, transparent);
-  padding: 3px 8px;
-  border-radius: 999px;
 }
 
 .badgePending {
@@ -61,11 +58,49 @@
   color: var(--fp-txt-muted);
 }
 
+.packageRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 4px;
+  flex-wrap: wrap;
+}
+
+.packageTag,
+.packageTagStatic {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--fp-txt-muted);
+  letter-spacing: 0.02em;
+}
+
+.packageTagStatic {
+  display: block;
+  margin: 6px 0 2px;
+}
+
+.refreshPkg {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--fp-border);
+  background: var(--fp-panel);
+  color: var(--fp-txt-muted);
+  cursor: pointer;
+}
+
+.refreshPkg:hover {
+  color: var(--fp-gold-bright);
+  border-color: color-mix(in srgb, var(--fp-gold) 40%, var(--fp-border));
+}
+
 .completed {
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--fp-gold-muted) 35%, var(--fp-border));
-  background: color-mix(in srgb, var(--fp-panel) 90%, #000 10%);
+  background: var(--fp-counter-bg);
 }
 
 .completedHd {
@@ -175,9 +210,39 @@
   color: var(--fp-txt);
 }
 
+.actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .accept {
-  border-color: color-mix(in srgb, var(--fp-gold) 55%, var(--fp-border)) !important;
-  color: var(--fp-gold-bright) !important;
+  border-color: var(--fp-gold-muted, var(--fp-gold)) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--fp-gold-bright) 92%, #fff 8%),
+    color-mix(in srgb, var(--fp-gold) 88%, #1a1508 12%)
+  ) !important;
+  color: #1a1508 !important;
+  font-weight: 700 !important;
+  box-shadow:
+    0 1px 0 color-mix(in srgb, #fff 35%, transparent),
+    0 4px 14px color-mix(in srgb, var(--fp-gold) 35%, transparent);
+}
+
+.accept:hover {
+  filter: brightness(1.06);
+}
+
+.accept:active {
+  transform: translateY(1px);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--fp-gold) 28%, transparent);
+}
+
+.accept:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: none;
+  box-shadow: none;
 }
 
 .decline {
